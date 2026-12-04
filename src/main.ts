@@ -24,7 +24,8 @@ console.log(
 
 initSentry({
   app,
-  dsn: 'https://0831d0eec221b85ee4ae69b8410fe31c@o4503975545733120.ingest.us.sentry.io/4510641487937536',
+  // Farm fork: telemetry is opt-in via VITE_SENTRY_DSN at build time
+  dsn: import.meta.env.VITE_SENTRY_DSN,
   integrations: [
     browserTracingIntegration({
       router
@@ -33,7 +34,7 @@ initSentry({
   ],
   release: import.meta.env.PACKAGE_VERSION,
   environment: process.env.NODE_ENV,
-  enabled: process.env.NODE_ENV === 'production', // Set tracesSampleRate to 1.0 to capture 100%
+  enabled: process.env.NODE_ENV === 'production' && !!import.meta.env.VITE_SENTRY_DSN, // Set tracesSampleRate to 1.0 to capture 100%
   // of transactions for performance monitoring.
   // We recommend adjusting this value in production
   tracesSampleRate: 1, // tracePropagationTargets: ["localhost", /^https:\/\/yourserver\.io\/api/],

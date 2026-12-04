@@ -11,6 +11,7 @@ interface ImportMetaEnv {
   // Added by us
   readonly VITE_API_BASE: string | undefined
   readonly VITE_SERVER_INSTANCE_LABEL: string | undefined
+  readonly VITE_SENTRY_DSN: string | undefined
 }
 
 interface ImportMeta {
