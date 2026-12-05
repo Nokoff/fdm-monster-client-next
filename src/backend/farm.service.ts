@@ -25,7 +25,39 @@ export interface FarmPoolJob {
   printerModel: string | null
   estimatedTimeSeconds: number | null
   filamentGrams: number | null
+  currency: string
+  estimatedCost: number | null
+  suggestedPrice: number | null
   createdAt: string
+}
+
+export interface FarmCostSettings {
+  currency: string
+  filamentCostPerKg: number
+  electricityCostPerKwh: number
+  labourCostPerPrint: number
+  failureMarkupPercent: number
+  profitMarginPercent: number
+  defaultPrinterPowerWatts: number
+  defaultMachineHourlyRate: number
+}
+
+export interface CostBreakdown {
+  currency: string
+  quantity: number
+  filamentGrams: number
+  printHours: number
+  filament: number
+  electricity: number
+  machine: number
+  labour: number
+  baseCost: number
+  failureAllowance: number
+  totalCost: number
+  profit: number
+  price: number
+  unitCost: number
+  unitPrice: number
 }
 
 export interface FarmDispatchResult {
@@ -62,6 +94,26 @@ export class FarmService extends BaseService {
 
   static async reorderPool(jobIds: number[]) {
     return await this.post('/api/v2/farm/pool/reorder', { jobIds })
+  }
+
+  static async getCostSettings() {
+    return await this.get<FarmCostSettings>('/api/v2/farm/costing/settings')
+  }
+
+  static async updateCostSettings(settings: Partial<FarmCostSettings>) {
+    return await this.put<FarmCostSettings>('/api/v2/farm/costing/settings', settings)
+  }
+
+  static async getPrinterRates(printerId: number) {
+    return await this.get<{ powerWatts: number; machineHourlyRate: number }>(`/api/v2/farm/costing/printers/${printerId}`)
+  }
+
+  static async updatePrinterRates(printerId: number, rates: { powerWatts?: number | null; machineHourlyRate?: number | null }) {
+    return await this.put(`/api/v2/farm/costing/printers/${printerId}`, rates)
+  }
+
+  static async estimate(input: { filamentGrams: number; printSeconds: number; quantity?: number; printerId?: number | null }) {
+    return await this.post<CostBreakdown>('/api/v2/farm/costing/estimate', input)
   }
 
   static async dispatchNow() {

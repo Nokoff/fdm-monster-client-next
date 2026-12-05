@@ -11,6 +11,7 @@ export const settingPage = {
   slicer: "slicer",
   apiKeys: "apiKeys",
   notifications: "notifications",
+  costing: "costing",
   debugSocket: "debugSocket",
   about: "about",
 } as const;
@@ -75,6 +76,12 @@ export const settingsPage = {
     icon: "print",
     path: "/settings/slicer",
     divider: false, },
+  [settingPage.costing]: {
+    title: "Costing",
+    icon: "payments",
+    path: "/settings/costing",
+    divider: false,
+  },
   [settingPage.notifications]: {
     title: "Notifications",
     icon: "notifications",

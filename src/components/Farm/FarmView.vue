@@ -183,6 +183,8 @@
             <th>Sliced for</th>
             <th>Time</th>
             <th>Filament</th>
+            <th>Cost</th>
+            <th>Price</th>
             <th />
           </tr>
         </thead>
@@ -206,6 +208,8 @@
             </td>
             <td>{{ formatDuration(job.estimatedTimeSeconds) }}</td>
             <td>{{ job.filamentGrams ? `${Math.round(job.filamentGrams)} g` : '–' }}</td>
+            <td>{{ money(job.estimatedCost, job.currency) }}</td>
+            <td class="font-weight-medium">{{ money(job.suggestedPrice, job.currency) }}</td>
             <td class="text-right text-no-wrap">
               <v-btn
                 icon="arrow_upward"
@@ -232,7 +236,7 @@
           </tr>
           <tr v-if="!pool.length">
             <td
-              colspan="6"
+              colspan="8"
               class="text-center text-medium-emphasis py-6"
             >
               The pool is empty. Upload files on the Files page, then add them here.
@@ -301,6 +305,15 @@ function timeAgo(date: string) {
   if (minutes < 60) return `${minutes} min ago`
   const hours = Math.round(minutes / 60)
   return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`
+}
+
+function money(value: number | null, currency: string) {
+  if (value === null || value === undefined) return '–'
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
+  } catch {
+    return `${currency} ${value.toFixed(2)}`
+  }
 }
 
 function formatDuration(seconds: number | null) {
