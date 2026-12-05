@@ -1,0 +1,535 @@
+<template>
+  <v-container
+    fluid
+    class="pa-4"
+  >
+    <div class="d-flex align-center flex-wrap ga-2 mb-2">
+      <div>
+        <div class="text-h6 font-weight-bold">Website orders</div>
+        <div class="text-caption text-medium-emphasis">
+          Paid orders from Heartfelt Creations. Approved print files download automatically and are named after their
+          unit reference, so prints are linked back to the order.
+        </div>
+      </div>
+      <v-spacer />
+      <v-btn-toggle
+        v-model="filter"
+        density="comfortable"
+        variant="outlined"
+        divided
+      >
+        <v-btn value="open">Open</v-btn>
+        <v-btn value="all">All</v-btn>
+      </v-btn-toggle>
+      <v-btn
+        color="primary"
+        prepend-icon="sync"
+        :loading="syncing"
+        :disabled="!status?.configured"
+        @click="syncNow"
+      >
+        Sync now
+      </v-btn>
+    </div>
+
+    <v-alert
+      v-if="status && !status.configured"
+      type="info"
+      variant="tonal"
+      class="mb-3"
+    >
+      The website connection is not set up. Set <code>HEARTFELT_BASE_URL</code> and <code>HEARTFELT_API_KEY</code> in the
+      server's environment (<code>.env</code> next to <code>docker-compose.yml</code>) and restart the server.
+    </v-alert>
+    <v-alert
+      v-else-if="status?.lastError"
+      type="warning"
+      variant="tonal"
+      class="mb-3"
+    >
+      Last sync failed: {{ status.lastError }}
+    </v-alert>
+    <div
+      v-if="status?.configured"
+      class="text-caption text-medium-emphasis mb-3"
+    >
+      {{ status.baseUrl }} · last sync {{ ago(status.lastSuccessAt) }} · {{ status.paletteSize }} palette colours
+    </div>
+
+    <v-row
+      dense
+      class="mb-2"
+    >
+      <v-col
+        v-for="tile in summary"
+        :key="tile.label"
+        cols="6"
+        md="3"
+      >
+        <v-card
+          variant="tonal"
+          rounded="lg"
+          class="pa-3"
+        >
+          <div class="text-caption">{{ tile.label }}</div>
+          <div class="text-h6 font-weight-bold">{{ tile.value }}</div>
+        </v-card>
+      </v-col>
+    </v-row>
+
+    <div
+      v-if="!visibleOrders.length && !loading"
+      class="text-medium-emphasis text-center pa-8"
+    >
+      {{ status?.configured ? 'No website orders yet.' : 'Nothing to show until the website is connected.' }}
+    </div>
+
+    <v-expansion-panels
+      v-model="expanded"
+      variant="accordion"
+      multiple
+    >
+      <v-expansion-panel
+        v-for="order in visibleOrders"
+        :key="order.id"
+        :value="order.id"
+      >
+        <v-expansion-panel-title>
+          <div class="d-flex align-center flex-wrap ga-3 w-100">
+            <span class="font-weight-bold">#{{ order.number }}</span>
+            <span>{{ order.customerName }}</span>
+            <v-chip
+              v-if="order.status === 'cancelled'"
+              size="small"
+              color="error"
+              variant="tonal"
+            >cancelled</v-chip>
+            <v-chip
+              v-if="order.priority === 'express'"
+              size="small"
+              color="warning"
+              variant="tonal"
+            >express</v-chip>
+            <span
+              v-if="order.shipBy"
+              class="text-caption"
+              :class="isLate(order) ? 'text-error' : 'text-medium-emphasis'"
+            >ship by {{ order.shipBy }}</span>
+            <v-spacer />
+            <span
+              v-if="order.progress.ready"
+              class="text-caption"
+            >{{ order.progress.ready }} file(s) ready</span>
+            <div style="width: 140px">
+              <v-progress-linear
+                :model-value="order.progress.units ? (order.progress.printed / order.progress.units) * 100 : 0"
+                color="success"
+                height="8"
+                rounded
+              />
+              <div class="text-caption text-center">{{ order.progress.printed }}/{{ order.progress.units }} printed</div>
+            </div>
+          </div>
+        </v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <div
+            v-if="order.notes"
+            class="text-body-2 text-medium-emphasis mb-2"
+          >{{ order.notes }}</div>
+          <v-table density="compact">
+            <thead>
+              <tr>
+                <th>Unit</th>
+                <th>Item</th>
+                <th>Stage</th>
+                <th>Print file</th>
+                <th>Colours</th>
+                <th>Print</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="unit in order.units"
+                :key="unit.ref"
+                :class="{ 'text-disabled': unit.removed }"
+              >
+                <td class="text-no-wrap">
+                  <div class="font-weight-medium">{{ unit.ref }}</div>
+                  <div
+                    v-if="unit.labelSeq"
+                    class="text-caption text-medium-emphasis"
+                  >label {{ order.number }} - {{ unit.labelSeq }}</div>
+                </td>
+                <td>
+                  <div>{{ unit.itemName ?? unit.sku ?? '–' }}</div>
+                  <div
+                    v-if="personalisation(unit)"
+                    class="text-caption text-medium-emphasis"
+                  >{{ personalisation(unit) }}</div>
+                  <div
+                    v-if="unit.removed"
+                    class="text-caption"
+                  >removed from the order</div>
+                </td>
+                <td>
+                  <v-chip
+                    size="small"
+                    :color="stageColor(unit.stage)"
+                    variant="tonal"
+                  >{{ stageLabel(unit.stage) }}</v-chip>
+                </td>
+                <td>
+                  <div v-if="unit.printFile">
+                    <v-chip
+                      size="small"
+                      :color="fileStateColor(unit.fileState)"
+                      variant="tonal"
+                    >{{ fileStateLabel(unit.fileState) }}</v-chip>
+                    <div class="text-caption text-medium-emphasis">
+                      v{{ unit.printFile.version }}
+                      <span v-if="unit.printFile.kind"> · {{ unit.printFile.kind }}</span>
+                      <span v-if="unit.printerModel"> · {{ unit.printerModel }}</span>
+                      <span v-if="unit.printFile.size_bytes"> · {{ mb(unit.printFile.size_bytes) }}</span>
+                    </div>
+                    <div
+                      v-if="unit.fileError"
+                      class="text-caption text-error"
+                    >{{ unit.fileError }}</div>
+                  </div>
+                  <span
+                    v-else
+                    class="text-medium-emphasis"
+                  >–</span>
+                </td>
+                <td>
+                  <div class="d-flex flex-wrap ga-1">
+                    <v-tooltip
+                      v-for="f in unit.filaments"
+                      :key="f.slot"
+                      location="top"
+                    >
+                      <template #activator="{ props: tip }">
+                        <span
+                          v-bind="tip"
+                          class="swatch"
+                          :style="{ background: f.color ?? 'transparent' }"
+                        />
+                      </template>
+                      <span>
+                        Slot {{ f.slot }}: {{ f.paletteName ?? f.color ?? 'unknown' }} {{ f.type ?? '' }}
+                        <span v-if="f.grams"> · {{ f.grams }} g</span>
+                      </span>
+                    </v-tooltip>
+                    <span
+                      v-if="!unit.filaments.length && unit.colourCount"
+                      class="text-caption text-medium-emphasis"
+                    >{{ unit.colourCount }} colours</span>
+                  </div>
+                </td>
+                <td>
+                  <v-chip
+                    v-if="unit.printStatus"
+                    size="small"
+                    :color="printColor(unit.printStatus)"
+                    variant="tonal"
+                  >{{ unit.printStatus }}</v-chip>
+                  <div
+                    v-if="unit.printerId && unit.printStatus"
+                    class="text-caption text-medium-emphasis"
+                  >{{ printerName(unit.printerId) }}</div>
+                  <div
+                    v-if="unit.jobStatus"
+                    class="text-caption text-medium-emphasis"
+                  >job {{ unit.jobStatus.toLowerCase() }}</div>
+                </td>
+                <td class="text-right text-no-wrap">
+                  <template v-if="!unit.removed && order.status === 'paid'">
+                    <v-btn
+                      v-if="canDownload(unit)"
+                      size="small"
+                      variant="text"
+                      :loading="busy[unit.ref]"
+                      @click="download(unit)"
+                    >{{ unit.fileState === 'error' ? 'Retry' : 'Download' }}</v-btn>
+                    <v-btn
+                      v-if="unit.fileState === 'ready'"
+                      size="small"
+                      variant="text"
+                      @click="openSuggestions(order, unit)"
+                    >Suggest</v-btn>
+                    <v-chip
+                      v-if="unit.fileState === 'ready' && unit.printFile?.kind === 'project'"
+                      size="small"
+                      color="amber"
+                      variant="tonal"
+                      title="Unsliced project: open it from Files, slice it for the suggested printer and upload the sliced file named after the unit reference"
+                    >Needs slicing</v-chip>
+                    <v-btn
+                      v-else-if="unit.fileState === 'ready'"
+                      size="small"
+                      variant="tonal"
+                      color="primary"
+                      :disabled="jobActive(unit)"
+                      :loading="busy[unit.ref]"
+                      @click="queue(unit)"
+                    >{{ jobActive(unit) ? 'Queued' : 'Queue' }}</v-btn>
+                  </template>
+                  <v-menu>
+                    <template #activator="{ props: menu }">
+                      <v-btn
+                        v-bind="menu"
+                        icon="more_vert"
+                        size="small"
+                        variant="text"
+                      />
+                    </template>
+                    <v-list density="compact">
+                      <v-list-item @click="setPrinted(unit, 'printed')">Mark printed</v-list-item>
+                      <v-list-item @click="setPrinted(unit, 'failed')">Mark failed</v-list-item>
+                      <v-list-item @click="setPrinted(unit, null)">Clear print status</v-list-item>
+                    </v-list>
+                  </v-menu>
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
+
+    <v-dialog
+      v-model="suggestOpen"
+      max-width="640"
+    >
+      <v-card v-if="suggestUnit">
+        <v-card-title>Printers for {{ suggestUnit.ref }}</v-card-title>
+        <v-card-subtitle>
+          {{ suggestOrder?.customerName }} · {{ suggestUnit.itemName }}
+          <span v-if="suggestUnit.printerModel"> · sliced for {{ suggestUnit.printerModel }}</span>
+        </v-card-subtitle>
+        <v-card-text>
+          <v-progress-linear
+            v-if="suggestLoading"
+            indeterminate
+          />
+          <v-list v-else>
+            <v-list-item
+              v-for="(s, i) in suggestions"
+              :key="s.printerId"
+              :class="{ 'text-disabled': !s.suitable }"
+            >
+              <template #prepend>
+                <v-icon :color="!s.suitable ? 'grey' : i === 0 ? 'success' : undefined">
+                  {{ !s.suitable ? 'block' : i === 0 ? 'star' : 'print' }}
+                </v-icon>
+              </template>
+              <v-list-item-title class="font-weight-medium">{{ s.name }}</v-list-item-title>
+              <v-list-item-subtitle class="wrap">{{ s.reasons.join(' · ') }}</v-list-item-subtitle>
+              <template #append>
+                <div class="d-flex ga-1">
+                  <span
+                    v-for="m in s.missing"
+                    :key="m.color"
+                    class="swatch"
+                    :style="{ background: m.color }"
+                    :title="`Load ${m.paletteName ?? m.color}`"
+                  />
+                </div>
+              </template>
+            </v-list-item>
+          </v-list>
+          <div class="text-caption text-medium-emphasis mt-2">
+            Queue sends the file to the farm pool. It is dispatched to the first free printer whose model (set on the
+            Farm page) matches the file, once its bed is marked clear.
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="suggestOpen = false">Close</v-btn>
+          <v-btn
+            color="primary"
+            variant="tonal"
+            :disabled="jobActive(suggestUnit) || suggestUnit.printFile?.kind === 'project'"
+            @click="queue(suggestUnit).then(() => (suggestOpen = false))"
+          >Queue</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+  </v-container>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import {
+  HeartfeltFileState,
+  HeartfeltOrder,
+  HeartfeltService,
+  HeartfeltStatus,
+  HeartfeltUnit,
+  PrinterSuggestion
+} from '@/backend/heartfelt.service'
+import { FarmService } from '@/backend/farm.service'
+import { useSnackbar } from '@/shared/snackbar.composable'
+
+const snackbar = useSnackbar()
+const orders = ref<HeartfeltOrder[]>([])
+const status = ref<HeartfeltStatus | null>(null)
+const printers = ref<Record<number, string>>({})
+const loading = ref(false)
+const syncing = ref(false)
+const filter = ref<'open' | 'all'>('open')
+const expanded = ref<string[]>([])
+const busy = reactive<Record<string, boolean>>({})
+const suggestOpen = ref(false)
+const suggestLoading = ref(false)
+const suggestions = ref<PrinterSuggestion[]>([])
+const suggestUnit = ref<HeartfeltUnit | null>(null)
+const suggestOrder = ref<HeartfeltOrder | null>(null)
+let timer: ReturnType<typeof setInterval> | undefined
+
+const STAGES: Record<string, [string, string]> = {
+  awaiting_design: ['Awaiting design', 'grey'],
+  design_in_progress: ['Design in progress', 'grey'],
+  mesh_complete: ['Mesh done', 'blue-grey'],
+  texture_complete: ['Texture done', 'blue-grey'],
+  design_complete: ['Design done', 'blue-grey'],
+  awaiting_approval: ['Awaiting approval', 'amber'],
+  changes_requested: ['Changes requested', 'orange'],
+  design_approved: ['Design approved', 'teal'],
+  awaiting_print_approval: ['Print check', 'amber'],
+  ready_for_print: ['Ready for print', 'primary'],
+  printing: ['Printing', 'info'],
+  qa: ['QA', 'purple'],
+  completed: ['Completed', 'success']
+}
+const stageLabel = (s: string) => STAGES[s]?.[0] ?? s
+const stageColor = (s: string) => STAGES[s]?.[1] ?? 'grey'
+
+const FILE_STATES: Record<HeartfeltFileState, [string, string]> = {
+  none: ['No file', 'grey'],
+  not_approved: ['Not approved', 'amber'],
+  awaiting_checksum: ['Waiting for checksum', 'grey'],
+  pending: ['Downloading soon', 'info'],
+  ready: ['Downloaded', 'success'],
+  stale: ['Newer version', 'warning'],
+  error: ['Download failed', 'error']
+}
+const fileStateLabel = (s: HeartfeltFileState) => FILE_STATES[s][0]
+const fileStateColor = (s: HeartfeltFileState) => FILE_STATES[s][1]
+const printColor = (s: string) => (s === 'printed' ? 'success' : s === 'failed' ? 'error' : 'info')
+
+const isOpen = (o: HeartfeltOrder) => o.status === 'paid' && o.progress.printed < o.progress.units
+const visibleOrders = computed(() => (filter.value === 'open' ? orders.value.filter(isOpen) : orders.value))
+const summary = computed(() => {
+  const open = orders.value.filter(isOpen)
+  const units = open.flatMap((o) => o.units.filter((u) => !u.removed))
+  return [
+    { label: 'Open orders', value: open.length },
+    { label: 'Ready to print', value: units.filter((u) => u.fileState === 'ready' && !u.printStatus).length },
+    { label: 'Printing', value: units.filter((u) => u.printStatus === 'printing').length },
+    { label: 'Waiting on design', value: units.filter((u) => !u.printFile).length }
+  ]
+})
+
+function personalisation(u: HeartfeltUnit) {
+  const p = u.personalisation
+  if (!p) return ''
+  return Object.entries(p)
+    .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+    .join(' · ')
+}
+const canDownload = (u: HeartfeltUnit) =>
+  !!u.printFile?.approved && ['pending', 'stale', 'error'].includes(u.fileState)
+const jobActive = (u: HeartfeltUnit) => !!u.jobStatus && ['QUEUED', 'PRINTING', 'PAUSED'].includes(u.jobStatus)
+const printerName = (id: number) => printers.value[id] ?? `printer ${id}`
+const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`
+const isLate = (o: HeartfeltOrder) => !!o.shipBy && o.shipBy < new Date().toISOString().slice(0, 10) && isOpen(o)
+function ago(iso: string | null) {
+  if (!iso) return 'never'
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000)
+  if (s < 90) return `${s}s ago`
+  if (s < 5400) return `${Math.round(s / 60)} min ago`
+  return new Date(iso).toLocaleString()
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const [s, o] = await Promise.all([HeartfeltService.status(), HeartfeltService.orders()])
+    status.value = s
+    orders.value = o
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadPrinters() {
+  try {
+    const live = await FarmService.listLive()
+    printers.value = Object.fromEntries(live.map((p) => [p.printerId, p.name]))
+  } catch {
+    printers.value = {}
+  }
+}
+
+async function syncNow() {
+  syncing.value = true
+  try {
+    const r = await HeartfeltService.sync()
+    if (r.error) snackbar.error('Sync failed', r.error)
+    else snackbar.info(`Synced: ${r.changed} order(s) changed, ${r.downloaded} file(s) downloaded`)
+    await load()
+  } finally {
+    syncing.value = false
+  }
+}
+
+async function withBusy(u: HeartfeltUnit, fn: () => Promise<unknown>, done: string) {
+  busy[u.ref] = true
+  try {
+    await fn()
+    snackbar.info(done)
+    await load()
+  } finally {
+    busy[u.ref] = false
+  }
+}
+const download = (u: HeartfeltUnit) => withBusy(u, () => HeartfeltService.download(u.ref), `${u.ref} downloaded`)
+const queue = (u: HeartfeltUnit) => withBusy(u, () => HeartfeltService.queue(u.ref), `${u.ref} added to the farm pool`)
+const setPrinted = (u: HeartfeltUnit, s: 'printed' | 'failed' | null) =>
+  withBusy(u, () => HeartfeltService.setPrintStatus(u.ref, s), `${u.ref} updated`)
+
+async function openSuggestions(order: HeartfeltOrder, unit: HeartfeltUnit) {
+  suggestOrder.value = order
+  suggestUnit.value = unit
+  suggestions.value = []
+  suggestOpen.value = true
+  suggestLoading.value = true
+  try {
+    suggestions.value = await HeartfeltService.suggestions(unit.ref)
+  } finally {
+    suggestLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([load(), loadPrinters()])
+  timer = setInterval(load, 30_000)
+})
+onUnmounted(() => clearInterval(timer))
+</script>
+
+<style scoped>
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+}
+.wrap {
+  white-space: normal;
+  -webkit-line-clamp: unset;
+}
+</style>

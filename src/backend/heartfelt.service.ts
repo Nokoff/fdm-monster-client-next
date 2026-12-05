@@ -1,0 +1,141 @@
+import { BaseService } from './base.service'
+
+export type HeartfeltFileState =
+  | 'none'
+  | 'not_approved'
+  | 'awaiting_checksum'
+  | 'pending'
+  | 'ready'
+  | 'stale'
+  | 'error'
+
+export interface HeartfeltFilament {
+  slot: number
+  color: string | null
+  type: string | null
+  grams: number | null
+  paletteName: string | null
+}
+
+export interface HeartfeltUnit {
+  ref: string
+  orderId: string
+  lineId: string
+  sku: string | null
+  itemName: string | null
+  colourCount: number | null
+  labelSeq: number | null
+  fileBase: string
+  stage: string
+  personalisation: Record<string, unknown> | null
+  removed: boolean
+  printFile: {
+    name: string
+    version: number
+    approved: boolean
+    size_bytes?: number | null
+    sha256?: string | null
+    kind?: string | null
+    printer_model?: string | null
+  } | null
+  fileState: HeartfeltFileState
+  fileStorageId: string | null
+  fileError: string | null
+  filaments: HeartfeltFilament[]
+  printerModel: string | null
+  jobId: number | null
+  jobStatus: string | null
+  printStatus: 'printing' | 'printed' | 'failed' | null
+  printerId: number | null
+  printedFileName: string | null
+  printedAt: string | null
+}
+
+export interface HeartfeltOrder {
+  id: string
+  number: string
+  version: number
+  status: 'paid' | 'cancelled'
+  customerName: string
+  paidAt: string | null
+  shipBy: string | null
+  priority: string | null
+  notes: string | null
+  remoteUpdatedAt: string | null
+  units: HeartfeltUnit[]
+  progress: { units: number; ready: number; printing: number; printed: number }
+}
+
+export interface HeartfeltStatus {
+  configured: boolean
+  baseUrl: string | null
+  cursor: string | null
+  lastPollAt: string | null
+  lastSuccessAt: string | null
+  lastError: string | null
+  paletteSize: number
+  orders: number
+  units: number
+}
+
+export interface HeartfeltPollResult {
+  configured: boolean
+  received: number
+  changed: number
+  downloaded: number
+  error: string | null
+}
+
+export interface PrinterSuggestion {
+  printerId: number
+  name: string
+  suitable: boolean
+  freeInSeconds: number | null
+  matchedColours: number
+  neededColours: number
+  missing: { color: string; type: string | null; paletteName: string | null }[]
+  reasons: string[]
+  score: number
+}
+
+/** Website order and units a printer's current file belongs to */
+export interface FileOrderMatch {
+  orderId: string
+  orderNumber: string
+  customerName: string
+  shipBy: string | null
+  matchedBy: 'ref' | 'label' | 'order'
+  units: { ref: string; itemName: string | null; stage: string; personalisation: Record<string, unknown> | null }[]
+}
+
+const base = '/api/v2/integrations/heartfelt'
+
+export class HeartfeltService extends BaseService {
+  static async status() {
+    return await this.get<HeartfeltStatus>(`${base}/status`)
+  }
+
+  static async sync() {
+    return await this.post<HeartfeltPollResult>(`${base}/sync`)
+  }
+
+  static async orders(openOnly = false) {
+    return await this.get<HeartfeltOrder[]>(`${base}/orders${openOnly ? '?open=true' : ''}`)
+  }
+
+  static async download(ref: string) {
+    return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/download`)
+  }
+
+  static async queue(ref: string) {
+    return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/queue`)
+  }
+
+  static async setPrintStatus(ref: string, printStatus: 'printed' | 'failed' | null) {
+    return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/print-status`, { printStatus })
+  }
+
+  static async suggestions(ref: string) {
+    return await this.get<PrinterSuggestion[]>(`${base}/units/${encodeURIComponent(ref)}/suggestions`)
+  }
+}

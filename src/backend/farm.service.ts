@@ -1,3 +1,4 @@
+import type { FileOrderMatch } from './heartfelt.service'
 import { BaseService } from './base.service'
 
 export interface FarmPrinterStatus {
@@ -91,6 +92,8 @@ export interface LivePrinter {
   filaments: LiveFilamentSlot[]
   hasThumbnail: boolean
   camera: { id: number; sourceType: 'url' | 'bambu' | 'snapmaker'; streamURL: string | null } | null
+  /** Website order and units the current file belongs to */
+  order: FileOrderMatch | null
   updatedAt: string
 }
 

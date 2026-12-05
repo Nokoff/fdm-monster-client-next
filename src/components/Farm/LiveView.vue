@@ -131,6 +131,16 @@
             class="overlay"
           >
             <div class="text-body-2 font-weight-medium text-truncate">{{ cleanFileName(p.fileName) }}</div>
+            <div
+              v-if="p.order"
+              class="order-line text-caption text-truncate"
+              :title="orderTitle(p.order)"
+            >
+              <v-icon size="x-small">mdi:mdi-web</v-icon>
+              #{{ p.order.orderNumber }} · {{ p.order.customerName }}
+              <span v-if="p.order.units.length"> · {{ p.order.units.map((u) => u.ref.replace(/^ORD-d+-/, '#')).join(', ') }}</span>
+              <span v-if="p.order.shipBy"> · ship by {{ p.order.shipBy }}</span>
+            </div>
             <div class="d-flex align-center ga-2 mt-1">
               <v-progress-linear
                 :model-value="p.progress ?? 0"
@@ -206,6 +216,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { FarmService, LiveFilamentSlot, LivePrinter, LiveState } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
+import type { FileOrderMatch } from '@/backend/heartfelt.service'
 
 const rootRef = ref<HTMLElement>()
 const printers = ref<LivePrinter[]>([])
@@ -278,6 +289,12 @@ function eta(remainingSeconds: number) {
   const sameDay = done.toDateString() === new Date(now.value).toDateString()
   const time = done.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return sameDay ? time : `${done.toLocaleDateString([], { weekday: 'short' })} ${time}`
+}
+
+function orderTitle(o: FileOrderMatch) {
+  const units = o.units.map((u) => [u.ref, u.itemName, ...Object.values(u.personalisation ?? {})].filter(Boolean).join(' '))
+  const how = o.matchedBy === 'ref' ? 'unit reference' : o.matchedBy === 'label' ? 'production label' : 'order number only'
+  return [`Order ${o.orderNumber} for ${o.customerName} (matched by ${how})`, ...units].join('\n')
 }
 
 function cleanFileName(name: string) {
@@ -459,7 +476,10 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.size-S .overlay {
+.size-S .order-line {
+  opacity: 0.9;
+}
+.overlay {
   padding: 16px 8px 4px;
 }
 

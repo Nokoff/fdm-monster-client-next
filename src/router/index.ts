@@ -30,6 +30,7 @@ import CostingSettings from '@/components/Settings/CostingSettings.vue'
 import FarmView from '@/components/Farm/FarmView.vue'
 import OrdersView from '@/components/Farm/OrdersView.vue'
 import LiveView from '@/components/Farm/LiveView.vue'
+import WebOrdersView from '@/components/Farm/WebOrdersView.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
 import AboutSettings from "@/components/Settings/AboutSettings.vue";
 
@@ -196,6 +197,12 @@ const router = createRouter({
       name: RouteNames.Orders,
       meta: NeedsAuth,
       component: OrdersView
+    },
+    {
+      path: '/web-orders',
+      name: RouteNames.WebOrders,
+      meta: NeedsAuth,
+      component: WebOrdersView
     },
     {
       path: '/jobs',
