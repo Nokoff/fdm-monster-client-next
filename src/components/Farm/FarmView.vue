@@ -124,7 +124,7 @@
 
             <div class="text-caption text-medium-emphasis mt-3">
               {{ printer.queuedJobs }} in own queue · {{ printer.matchingPoolJobs }} matching in pool
-              <span v-if="!printer.connected && printer.connectionIssue"> · {{ printer.connectionIssue }}</span>
+              <span v-if="printer.blockedReason && !printer.busy"> · {{ printer.blockedReason }}</span>
             </div>
           </v-card-text>
         </v-card>
@@ -273,6 +273,7 @@ const fileOptions = computed(() =>
 function statusLabel(p: FarmPrinterStatus) {
   if (p.busy) return 'Printing'
   if (!p.blockedReason) return 'Ready'
+  if (!p.enabled) return 'Disabled'
   if (!p.connected) return 'Offline'
   if (!p.autoDispatch) return 'Manual'
   return 'Waiting'
@@ -281,6 +282,7 @@ function statusLabel(p: FarmPrinterStatus) {
 function statusColor(p: FarmPrinterStatus) {
   if (p.busy) return 'info'
   if (!p.blockedReason) return 'success'
+  if (!p.enabled) return 'grey'
   if (!p.connected) return 'error'
   return 'warning'
 }
@@ -288,6 +290,7 @@ function statusColor(p: FarmPrinterStatus) {
 function statusIcon(p: FarmPrinterStatus) {
   if (p.busy) return 'print'
   if (!p.blockedReason) return 'check_circle'
+  if (!p.enabled) return 'block'
   if (!p.connected) return 'cloud_off'
   return 'hourglass_empty'
 }
