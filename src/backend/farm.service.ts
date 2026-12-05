@@ -60,6 +60,40 @@ export interface CostBreakdown {
   unitPrice: number
 }
 
+export type LiveState = 'printing' | 'paused' | 'idle' | 'complete' | 'cancelled' | 'error' | 'offline' | 'unknown'
+
+export interface LiveFilamentSlot {
+  label: string
+  color: string | null
+  type: string | null
+  name: string | null
+  loaded: boolean
+  active: boolean
+  remainingPercent: number | null
+}
+
+export interface LivePrinter {
+  printerId: number
+  name: string
+  printerType: number
+  enabled: boolean
+  online: boolean
+  error: string | null
+  state: LiveState
+  stateText: string | null
+  fileName: string | null
+  progress: number | null
+  elapsedSeconds: number | null
+  remainingSeconds: number | null
+  layer: number | null
+  totalLayers: number | null
+  temperatures: { name: string; current: number | null; target: number | null }[]
+  filaments: LiveFilamentSlot[]
+  hasThumbnail: boolean
+  camera: { id: number; sourceType: 'url' | 'bambu' | 'snapmaker'; streamURL: string | null } | null
+  updatedAt: string
+}
+
 export interface FarmDispatchResult {
   printerId: number
   jobId: number
@@ -114,6 +148,17 @@ export class FarmService extends BaseService {
 
   static async estimate(input: { filamentGrams: number; printSeconds: number; quantity?: number; printerId?: number | null }) {
     return await this.post<CostBreakdown>('/api/v2/farm/costing/estimate', input)
+  }
+
+  static async listLive() {
+    return await this.get<LivePrinter[]>('/api/v2/farm/live')
+  }
+
+  /** Thumbnail of the file being printed, as an object URL (the request needs the auth header) */
+  static async getLiveThumbnailUrl(printerId: number) {
+    const response = await this.getDownload<ArrayBuffer>(`/api/v2/farm/live/${printerId}/thumbnail`)
+    const type = String(response.headers['content-type'] ?? 'image/png')
+    return URL.createObjectURL(new Blob([response.data], { type }))
   }
 
   static async dispatchNow() {

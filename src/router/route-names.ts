@@ -9,6 +9,7 @@ export const RouteNames = {
   PrintJobs: 'Print Jobs',
   Farm: 'Farm',
   Orders: 'Orders',
+  Live: 'Live',
   Files: 'Files',
   About: 'About',
   PermissionDenied: 'PermissionDenied',

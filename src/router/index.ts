@@ -29,6 +29,7 @@ import NotificationSettings from '@/components/Settings/NotificationSettings.vue
 import CostingSettings from '@/components/Settings/CostingSettings.vue'
 import FarmView from '@/components/Farm/FarmView.vue'
 import OrdersView from '@/components/Farm/OrdersView.vue'
+import LiveView from '@/components/Farm/LiveView.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
 import AboutSettings from "@/components/Settings/AboutSettings.vue";
 
@@ -183,6 +184,12 @@ const router = createRouter({
       name: RouteNames.Farm,
       meta: NeedsAuth,
       component: FarmView
+    },
+    {
+      path: '/live',
+      name: RouteNames.Live,
+      meta: NeedsAuth,
+      component: LiveView
     },
     {
       path: '/orders',
