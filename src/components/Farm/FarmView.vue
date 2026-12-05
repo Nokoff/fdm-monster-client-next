@@ -269,7 +269,7 @@ const modelSuggestions = ['Bambu Lab P1S', 'Bambu Lab P1P', 'Bambu Lab A1', 'Bam
 
 const fileOptions = computed(() =>
   files.value.map((f) => ({
-    title: f.metadata?.printerModel ? `${f.fileName} (${f.metadata.printerModel})` : f.fileName,
+    title: f.metadata?.printerModel ? `${displayName(f)} (${f.metadata.printerModel})` : displayName(f),
     value: f.fileStorageId
   }))
 )
@@ -305,6 +305,11 @@ function timeAgo(date: string) {
   if (minutes < 60) return `${minutes} min ago`
   const hours = Math.round(minutes / 60)
   return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`
+}
+
+/** Stored files are renamed to their storage id; show the name the user uploaded */
+function displayName(f: FileMetadata) {
+  return f.metadata?._originalFileName || f.fileName
 }
 
 function money(value: number | null, currency: string) {

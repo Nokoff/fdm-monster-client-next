@@ -435,7 +435,7 @@ const summary = computed(() => {
 
 const fileOptions = computed(() =>
   files.value.map((f) => ({
-    title: f.metadata?.printerModel ? `${f.fileName} · ${f.metadata.printerModel}` : f.fileName,
+    title: f.metadata?.printerModel ? `${displayName(f)} · ${f.metadata.printerModel}` : displayName(f),
     value: f.fileStorageId
   }))
 )
@@ -451,6 +451,11 @@ const canSave = computed(
 
 function emptyForm(): OrderForm {
   return { customerName: '', customerContact: '', dueDate: '', notes: '', items: [{ fileStorageId: '', quantity: 1, unitPrice: '' }] }
+}
+
+/** Stored files are renamed to their storage id; show the name the user uploaded */
+function displayName(f: FileMetadata) {
+  return f.metadata?._originalFileName || f.fileName
 }
 
 function money(value: number | null, currency: string) {
