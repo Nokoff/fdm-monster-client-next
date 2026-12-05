@@ -26,6 +26,7 @@ import ExperimentalSettings from '@/components/Settings/ExperimentalSettings.vue
 import SlicerSettings from '@/components/Settings/SlicerSettings.vue'
 import ApiKeysSettings from '@/components/Settings/ApiKeysSettings.vue'
 import NotificationSettings from '@/components/Settings/NotificationSettings.vue'
+import FarmView from '@/components/Farm/FarmView.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
 import AboutSettings from "@/components/Settings/AboutSettings.vue";
 
@@ -169,6 +170,12 @@ const router = createRouter({
           component: AboutSettings,
         }
       ]
+    },
+    {
+      path: '/farm',
+      name: RouteNames.Farm,
+      meta: NeedsAuth,
+      component: FarmView
     },
     {
       path: '/jobs',

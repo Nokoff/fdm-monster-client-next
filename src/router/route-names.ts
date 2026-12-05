@@ -7,6 +7,7 @@ export const RouteNames = {
   Settings: 'Settings',
   CameraGridView: 'CameraGridView',
   PrintJobs: 'Print Jobs',
+  Farm: 'Farm',
   Files: 'Files',
   About: 'About',
   PermissionDenied: 'PermissionDenied',

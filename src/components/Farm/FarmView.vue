@@ -1,0 +1,398 @@
+<template>
+  <v-container
+    fluid
+    class="pa-4"
+  >
+    <div class="d-flex align-center flex-wrap ga-2 mb-4">
+      <div>
+        <div class="text-h6 font-weight-bold">Farm control</div>
+        <div class="text-caption text-medium-emphasis">
+          A printer gets its next job automatically once auto-dispatch is on and you confirm the bed is clear.
+        </div>
+      </div>
+      <v-spacer />
+      <v-btn
+        variant="tonal"
+        prepend-icon="refresh"
+        :loading="loading"
+        @click="load"
+      >
+        Refresh
+      </v-btn>
+      <v-btn
+        color="primary"
+        prepend-icon="play_arrow"
+        :loading="dispatching"
+        @click="dispatchNow"
+      >
+        Dispatch now
+      </v-btn>
+    </div>
+
+    <!-- Printers -->
+    <v-row>
+      <v-col
+        v-for="printer in printers"
+        :key="printer.printerId"
+        cols="12"
+        md="6"
+        xl="4"
+      >
+        <v-card
+          rounded="lg"
+          variant="outlined"
+          class="h-100"
+        >
+          <v-card-title class="d-flex align-center">
+            <v-icon
+              class="mr-2"
+              :color="statusColor(printer)"
+            >{{ statusIcon(printer) }}</v-icon>
+            <span class="text-truncate">{{ printer.name }}</span>
+            <v-spacer />
+            <v-chip
+              size="small"
+              :color="statusColor(printer)"
+              variant="tonal"
+            >
+              {{ statusLabel(printer) }}
+            </v-chip>
+          </v-card-title>
+
+          <v-card-text>
+            <v-alert
+              :type="printer.bedClear ? 'success' : 'warning'"
+              variant="tonal"
+              density="compact"
+              class="mb-3"
+            >
+              <div class="font-weight-medium">
+                {{ printer.bedClear ? 'Bed is clear' : 'Bed needs clearing' }}
+              </div>
+              <div
+                v-if="printer.bedStateReason"
+                class="text-caption"
+              >
+                {{ printer.bedStateReason }}<span v-if="printer.bedStateChangedAt"> · {{ timeAgo(printer.bedStateChangedAt) }}</span>
+              </div>
+            </v-alert>
+
+            <div class="d-flex flex-wrap ga-2 mb-3">
+              <v-btn
+                v-if="!printer.bedClear"
+                color="success"
+                prepend-icon="check_circle"
+                :disabled="printer.busy"
+                :loading="busyAction === `bed-${printer.printerId}`"
+                @click="setBedClear(printer, true)"
+              >
+                Bed cleared
+              </v-btn>
+              <v-btn
+                v-else
+                variant="tonal"
+                prepend-icon="block"
+                :loading="busyAction === `bed-${printer.printerId}`"
+                @click="setBedClear(printer, false)"
+              >
+                Mark not clear
+              </v-btn>
+            </div>
+
+            <v-switch
+              :model-value="printer.autoDispatch"
+              color="primary"
+              label="Auto-dispatch next job"
+              density="compact"
+              hide-details
+              @update:model-value="(v) => updatePrinter(printer, { autoDispatch: !!v })"
+            />
+
+            <v-combobox
+              :model-value="printer.printerModel ?? ''"
+              :items="modelSuggestions"
+              label="Accepts pool jobs sliced for"
+              placeholder="e.g. Bambu Lab P1S"
+              density="compact"
+              variant="outlined"
+              class="mt-3"
+              hide-details="auto"
+              hint="Matched against the printer model in the sliced file"
+              persistent-hint
+              @update:model-value="(v) => onModelInput(printer, v)"
+            />
+
+            <div class="text-caption text-medium-emphasis mt-3">
+              {{ printer.queuedJobs }} in own queue · {{ printer.matchingPoolJobs }} matching in pool
+              <span v-if="!printer.connected && printer.connectionIssue"> · {{ printer.connectionIssue }}</span>
+            </div>
+          </v-card-text>
+        </v-card>
+      </v-col>
+      <v-col
+        v-if="!printers.length && !loading"
+        cols="12"
+      >
+        <div class="text-center text-medium-emphasis py-8">No printers yet.</div>
+      </v-col>
+    </v-row>
+
+    <!-- Pool -->
+    <v-card
+      rounded="lg"
+      variant="outlined"
+      class="mt-6"
+    >
+      <v-card-title class="d-flex align-center flex-wrap ga-2">
+        <v-icon class="mr-2">inventory</v-icon>
+        Farm pool
+        <v-chip
+          size="small"
+          class="ml-2"
+          variant="tonal"
+        >{{ pool.length }}</v-chip>
+        <v-spacer />
+        <v-autocomplete
+          v-model="selectedFile"
+          :items="fileOptions"
+          label="Add a stored file to the pool"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          style="max-width: 360px; min-width: 240px"
+        />
+        <v-btn
+          color="primary"
+          prepend-icon="add"
+          :disabled="!selectedFile"
+          :loading="busyAction === 'add-file'"
+          @click="addFile"
+        >
+          Add
+        </v-btn>
+      </v-card-title>
+      <v-card-subtitle class="pb-2">
+        Unassigned jobs. The first job sliced for a ready printer's model goes to that printer.
+      </v-card-subtitle>
+      <v-table density="comfortable">
+        <thead>
+          <tr>
+            <th style="width: 48px">#</th>
+            <th>File</th>
+            <th>Sliced for</th>
+            <th>Time</th>
+            <th>Filament</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(job, index) in pool"
+            :key="job.id"
+          >
+            <td>{{ index + 1 }}</td>
+            <td class="text-truncate" style="max-width: 280px">{{ job.fileName }}</td>
+            <td>
+              <v-chip
+                v-if="job.printerModel"
+                size="small"
+                variant="tonal"
+              >{{ job.printerModel }}</v-chip>
+              <span
+                v-else
+                class="text-warning text-caption"
+              >Unknown, never auto-dispatched</span>
+            </td>
+            <td>{{ formatDuration(job.estimatedTimeSeconds) }}</td>
+            <td>{{ job.filamentGrams ? `${Math.round(job.filamentGrams)} g` : '–' }}</td>
+            <td class="text-right text-no-wrap">
+              <v-btn
+                icon="arrow_upward"
+                size="x-small"
+                variant="text"
+                :disabled="index === 0"
+                @click="move(index, -1)"
+              />
+              <v-btn
+                icon="arrow_downward"
+                size="x-small"
+                variant="text"
+                :disabled="index === pool.length - 1"
+                @click="move(index, 1)"
+              />
+              <v-btn
+                icon="delete"
+                size="x-small"
+                variant="text"
+                color="error"
+                @click="remove(job)"
+              />
+            </td>
+          </tr>
+          <tr v-if="!pool.length">
+            <td
+              colspan="6"
+              class="text-center text-medium-emphasis py-6"
+            >
+              The pool is empty. Upload files on the Files page, then add them here.
+            </td>
+          </tr>
+        </tbody>
+      </v-table>
+    </v-card>
+  </v-container>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { FarmPoolJob, FarmPrinterStatus, FarmService } from '@/backend/farm.service'
+import { FileMetadata, FileStorageService } from '@/backend/file-storage.service'
+import { useSnackbar } from '@/shared/snackbar.composable'
+
+const snackbar = useSnackbar()
+const printers = ref<FarmPrinterStatus[]>([])
+const pool = ref<FarmPoolJob[]>([])
+const files = ref<FileMetadata[]>([])
+const selectedFile = ref<string | null>(null)
+const loading = ref(false)
+const dispatching = ref(false)
+const busyAction = ref<string | null>(null)
+let refreshTimer: ReturnType<typeof setInterval> | undefined
+const modelTimers = new Map<number, ReturnType<typeof setTimeout>>()
+
+const modelSuggestions = ['Bambu Lab P1S', 'Bambu Lab P1P', 'Bambu Lab A1', 'Bambu Lab X1 Carbon', 'Snapmaker U1']
+
+const fileOptions = computed(() =>
+  files.value.map((f) => ({
+    title: f.metadata?.printerModel ? `${f.fileName} (${f.metadata.printerModel})` : f.fileName,
+    value: f.fileStorageId
+  }))
+)
+
+function statusLabel(p: FarmPrinterStatus) {
+  if (p.busy) return 'Printing'
+  if (!p.blockedReason) return 'Ready'
+  if (!p.connected) return 'Offline'
+  if (!p.autoDispatch) return 'Manual'
+  return 'Waiting'
+}
+
+function statusColor(p: FarmPrinterStatus) {
+  if (p.busy) return 'info'
+  if (!p.blockedReason) return 'success'
+  if (!p.connected) return 'error'
+  return 'warning'
+}
+
+function statusIcon(p: FarmPrinterStatus) {
+  if (p.busy) return 'print'
+  if (!p.blockedReason) return 'check_circle'
+  if (!p.connected) return 'cloud_off'
+  return 'hourglass_empty'
+}
+
+function timeAgo(date: string) {
+  const minutes = Math.round((Date.now() - new Date(date).getTime()) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} d ago`
+}
+
+function formatDuration(seconds: number | null) {
+  if (!seconds) return '–'
+  const h = Math.floor(seconds / 3600)
+  const m = Math.round((seconds % 3600) / 60)
+  return h ? `${h}h ${m}m` : `${m}m`
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const [p, j] = await Promise.all([FarmService.listPrinters(), FarmService.listPool()])
+    printers.value = p
+    pool.value = j
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadFiles() {
+  try {
+    files.value = (await FileStorageService.listFiles()).files
+  } catch {
+    files.value = []
+  }
+}
+
+async function setBedClear(printer: FarmPrinterStatus, clear: boolean) {
+  busyAction.value = `bed-${printer.printerId}`
+  try {
+    await FarmService.setBedClear(printer.printerId, clear)
+    await load()
+  } finally {
+    busyAction.value = null
+  }
+}
+
+async function updatePrinter(printer: FarmPrinterStatus, settings: { autoDispatch?: boolean; printerModel?: string | null }) {
+  await FarmService.updatePrinter(printer.printerId, settings)
+  await load()
+}
+
+function onModelInput(printer: FarmPrinterStatus, value: unknown) {
+  const model = typeof value === 'string' ? value : ''
+  clearTimeout(modelTimers.get(printer.printerId))
+  modelTimers.set(
+    printer.printerId,
+    setTimeout(() => updatePrinter(printer, { printerModel: model || null }), 600)
+  )
+}
+
+async function dispatchNow() {
+  dispatching.value = true
+  try {
+    const result = await FarmService.dispatchNow()
+    snackbar.info(result.length ? `Sent ${result.length} job(s) to printers` : 'No printer was ready for a job')
+    await load()
+  } finally {
+    dispatching.value = false
+  }
+}
+
+async function addFile() {
+  if (!selectedFile.value) return
+  busyAction.value = 'add-file'
+  try {
+    await FarmService.addFileToPool(selectedFile.value)
+    selectedFile.value = null
+    await load()
+  } finally {
+    busyAction.value = null
+  }
+}
+
+async function move(index: number, delta: number) {
+  const ids = pool.value.map((j) => j.id)
+  const [id] = ids.splice(index, 1)
+  ids.splice(index + delta, 0, id)
+  await FarmService.reorderPool(ids)
+  await load()
+}
+
+async function remove(job: FarmPoolJob) {
+  await FarmService.removeFromPool(job.id)
+  await load()
+}
+
+onMounted(async () => {
+  await Promise.all([load(), loadFiles()])
+  refreshTimer = setInterval(load, 10000)
+})
+
+onUnmounted(() => {
+  clearInterval(refreshTimer)
+  modelTimers.forEach((t) => clearTimeout(t))
+})
+</script>
