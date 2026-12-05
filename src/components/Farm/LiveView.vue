@@ -2,7 +2,7 @@
   <div
     ref="rootRef"
     class="live-root"
-    :class="{ 'live-fullscreen': isFullscreen }"
+    :class="[`size-${size}`, { 'live-fullscreen': isFullscreen }]"
   >
     <div class="d-flex align-center flex-wrap ga-2 px-4 pt-3 pb-2">
       <div class="text-h6 font-weight-bold">Live</div>
@@ -19,6 +19,23 @@
       <span class="text-caption text-medium-emphasis mr-2">
         {{ clock }}<span v-if="lastError"> · <span class="text-error">{{ lastError }}</span></span>
       </span>
+      <span class="text-caption text-medium-emphasis">Size</span>
+      <v-btn-toggle
+        v-model="size"
+        density="compact"
+        variant="outlined"
+        divided
+        mandatory
+      >
+        <v-btn
+          v-for="s in sizes"
+          :key="s.value"
+          :value="s.value"
+          size="small"
+          :title="s.title"
+        >{{ s.value }}</v-btn>
+      </v-btn-toggle>
+      <span class="text-caption text-medium-emphasis ml-1">Columns</span>
       <v-btn-toggle
         v-model="columns"
         density="compact"
@@ -27,7 +44,7 @@
         mandatory
       >
         <v-btn
-          v-for="n in [1, 2, 3, 4]"
+          v-for="n in [1, 2, 3, 4, 5, 6]"
           :key="n"
           :value="n"
           size="small"
@@ -54,7 +71,7 @@
         :class="`state-${p.state}`"
       >
         <!-- Header -->
-        <div class="d-flex align-center px-3 py-2 ga-2">
+        <div class="d-flex align-center px-3 py-2 ga-2 card-header">
           <span class="state-dot" />
           <span class="text-subtitle-1 font-weight-bold text-truncate">{{ p.name }}</span>
           <v-spacer />
@@ -133,12 +150,9 @@
           </div>
         </div>
 
-        <!-- Filament + temperatures -->
-        <div class="px-3 py-2">
-          <div
-            v-if="p.filaments.length"
-            class="d-flex flex-wrap ga-2 mb-2"
-          >
+        <!-- Filament (left) + temperatures (right) -->
+        <div class="card-footer">
+          <div class="d-flex flex-wrap align-center ga-1 slots">
             <div
               v-for="f in p.filaments"
               :key="f.label"
@@ -162,7 +176,7 @@
               </span>
             </div>
           </div>
-          <div class="d-flex flex-wrap ga-3 text-caption text-medium-emphasis">
+          <div class="temps text-caption text-medium-emphasis">
             <span
               v-for="t in p.temperatures"
               :key="t.name"
@@ -171,11 +185,11 @@
               {{ t.name }} {{ t.current ?? '–' }}°<span v-if="t.target">/{{ t.target }}°</span>
             </span>
           </div>
-          <div
-            v-if="p.stateText"
-            class="text-caption text-warning mt-1"
-          >{{ p.stateText }}</div>
         </div>
+        <div
+          v-if="p.stateText"
+          class="text-caption text-warning px-3 pb-2"
+        >{{ p.stateText }}</div>
       </v-card>
     </div>
 
@@ -189,7 +203,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { FarmService, LiveFilamentSlot, LivePrinter, LiveState } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
 
@@ -198,6 +212,15 @@ const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
 const lastError = ref<string | null>(null)
 const columns = ref<number>(Number(localStorage.getItem('live.columns')) || 2)
+const sizes = [
+  { value: 'S', title: 'Small: short camera strip, compact text' },
+  { value: 'M', title: 'Medium' },
+  { value: 'L', title: 'Large: full 16:9 camera' }
+] as const
+type CardSize = (typeof sizes)[number]['value']
+const size = ref<CardSize>((localStorage.getItem('live.size') as CardSize) || 'M')
+watch(size, (v) => localStorage.setItem('live.size', v))
+watch(columns, (v) => localStorage.setItem('live.columns', String(v)))
 const isFullscreen = ref(false)
 const now = ref(Date.now())
 const cameraFailed = reactive<Record<number, boolean>>({})
@@ -412,6 +435,79 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+/* Card sizes: shorter camera strips (cropped to fill) and tighter spacing */
+.size-M .media {
+  aspect-ratio: 2 / 1;
+}
+
+.size-S .media {
+  aspect-ratio: 3 / 1;
+}
+
+.size-M .media-img:not(.media-thumb),
+.size-S .media-img:not(.media-thumb) {
+  object-fit: cover;
+}
+
+.size-S .media-thumb {
+  padding: 6px;
+}
+
+.size-S .live-grid {
+  gap: 8px;
+}
+
+.size-S .overlay {
+  padding: 16px 8px 4px;
+}
+
+.size-S .overlay .text-body-2 {
+  font-size: 0.8rem !important;
+}
+
+.size-S .thumb-badge {
+  width: 40px;
+  height: 40px;
+}
+
+.size-S .card-header {
+  padding: 4px 8px !important;
+}
+
+.card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.size-S .card-footer {
+  padding: 4px 8px;
+}
+
+.slots {
+  min-width: 0;
+}
+
+.temps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 10px;
+  text-align: right;
+  margin-left: auto;
+}
+
+.size-S .slot {
+  padding: 1px 6px 1px 2px;
+}
+
+.size-S .swatch {
+  width: 14px;
+  height: 14px;
 }
 
 .media-thumb {
