@@ -42,8 +42,35 @@
             persistent-hint
           />
 
+          <!-- Camera source (farm fork) -->
+          <div class="text-subtitle-2 font-weight-bold mb-2">Camera source</div>
+          <v-btn-toggle
+            v-model="cameraStream.sourceType"
+            mandatory
+            divided
+            color="primary"
+            variant="outlined"
+            density="comfortable"
+            class="mb-2 source-toggle"
+          >
+            <v-btn value="url">
+              <v-icon start>link</v-icon>
+              MJPEG URL
+            </v-btn>
+            <v-btn value="bambu">
+              <v-icon start>videocam</v-icon>
+              Bambu LAN camera
+            </v-btn>
+            <v-btn value="snapmaker">
+              <v-icon start>videocam</v-icon>
+              Snapmaker U1
+            </v-btn>
+          </v-btn-toggle>
+          <div class="text-caption text-medium-emphasis mb-4">{{ sourceHint }}</div>
+
           <!-- Stream URL -->
           <v-text-field
+            v-if="!isProxied"
             v-model="cameraStream.streamURL"
             label="Stream URL (MJPEG)"
             placeholder="http://192.168.1.100:8080/webcam/?action=stream"
@@ -60,14 +87,16 @@
           <v-select
             v-model="cameraStream.printerId"
             :items="printerOptions"
-            label="Associate with Printer (Optional)"
+            :label="isProxied ? 'Printer' : 'Associate with Printer (Optional)'"
             placeholder="Select a printer"
             prepend-inner-icon="print"
             variant="outlined"
             density="comfortable"
-            clearable
+            :clearable="!isProxied"
+            :rules="isProxied ? [rules.requiredPrinter] : []"
             class="mb-2"
-            hint="Link this camera to a specific printer"
+            :hint="isProxied ? 'The camera of this printer is streamed through the farm server' : 'Link this camera to a specific printer'"
+            :no-data-text="isProxied ? 'No matching printers. Add the printer first.' : 'No printers'"
             persistent-hint
           />
 
@@ -121,8 +150,20 @@
           </div>
 
           <!-- Preview Section -->
+          <v-alert
+            v-if="isProxied && !previewSrc"
+            type="info"
+            variant="tonal"
+            density="compact"
+            class="mt-4"
+          >
+            <div class="text-caption">
+              The live preview appears after the camera is saved. The server opens a single connection to the
+              printer and shares it with every viewer.
+            </div>
+          </v-alert>
           <v-card
-            v-if="cameraStream.streamURL"
+            v-if="previewSrc"
             variant="outlined"
             class="mt-4"
             rounded="lg"
@@ -152,7 +193,7 @@
                   alt="Camera stream"
                   v-show="!imageError && !imageLoading"
                   :key="imageRetryKey"
-                  :src="cameraStream.streamURL"
+                  :src="previewSrc"
                   class="camera-preview"
                   :style="cameraPreviewStyle"
                   @error="handleImageError"
@@ -178,7 +219,9 @@
                     color="error"
                   >error_outline</v-icon>
                   <div class="text-body-2 font-weight-bold mt-2">Unable to load camera stream</div>
-                  <div class="text-caption text-medium-emphasis mt-1">Check the URL and try again</div>
+                  <div class="text-caption text-medium-emphasis mt-1">
+                    {{ isProxied ? 'Check the printer is online and its camera is enabled' : 'Check the URL and try again' }}
+                  </div>
                 </div>
               </div>
             </v-card-text>
@@ -186,6 +229,7 @@
 
           <!-- Help Alert -->
           <v-alert
+            v-if="!isProxied"
             type="info"
             variant="tonal"
             density="compact"
@@ -232,9 +276,13 @@ import { computed, ref, watch } from 'vue'
 import { DialogName } from '@/components/Generic/Dialogs/dialog.constants'
 import { useDialog } from '@/shared/dialog.composable'
 import {
+  CameraSourceType,
   CameraStream,
-  CameraWithPrinter
+  CameraWithPrinter,
+  isProxiedCameraSource
 } from '@/models/camera-streams/camera-stream'
+import { resolveCameraStreamSrc } from '@/shared/camera-source.composable'
+import { isBambuType, isMoonrakerType } from '@/shared/printer-types.constants'
 import { CameraStreamService } from '@/backend/camera-stream.service'
 import { useQueryClient } from '@tanstack/vue-query'
 import { usePrinterStore } from '@/store/printer.store'
@@ -256,7 +304,23 @@ const cameraStream = ref<CameraStream>({
   aspectRatio: '16:9',
   rotationClockwise: 0,
   flipHorizontal: false,
-  flipVertical: false
+  flipVertical: false,
+  sourceType: 'url'
+})
+
+const isProxied = computed(() => isProxiedCameraSource(cameraStream.value.sourceType))
+const proxiedPreviewSrc = ref('')
+const previewSrc = computed(() => (isProxied.value ? proxiedPreviewSrc.value : cameraStream.value.streamURL))
+
+const sourceHint = computed(() => {
+  switch (cameraStream.value.sourceType) {
+    case 'bambu':
+      return 'Built-in camera of a Bambu A1/P1 printer in LAN mode. Uses the access code of the printer.'
+    case 'snapmaker':
+      return 'Built-in camera of a Snapmaker U1 on stock firmware. The server keeps the camera awake. With the Paxx extended firmware you can use its MJPEG URL instead.'
+    default:
+      return 'Any MJPEG stream the browser can reach directly (OctoPrint, Crowsnest, IP cameras, Paxx firmware).'
+  }
 })
 
 // Aspect ratio options
@@ -278,6 +342,7 @@ const rotationOptions = [
 // Validation rules
 const rules = {
   required: (v: string) => !!v || 'This field is required',
+  requiredPrinter: (v?: number) => (v !== undefined && v !== null) || 'Select the printer this camera belongs to',
   url: (v: string) => {
     if (!v) return true
     try {
@@ -291,18 +356,56 @@ const rules = {
 
 // Printer options for dropdown
 const printerOptions = computed(() => {
-  return printerStore.printers.map((printer) => ({
-    title: printer.name,
-    value: printer.id
-  }))
+  const sourceType = cameraStream.value.sourceType
+  return printerStore.printers
+    .filter((printer) => {
+      if (sourceType === 'bambu') return isBambuType(printer.printerType)
+      if (sourceType === 'snapmaker') return isMoonrakerType(printer.printerType)
+      return true
+    })
+    .map((printer) => ({
+      title: printer.name,
+      value: printer.id
+    }))
 })
+
+function suggestedSourceForPrinter(printerId?: number): CameraSourceType | undefined {
+  const printer = printerStore.printers.find((p) => p.id === printerId)
+  if (!printer) return undefined
+  if (isBambuType(printer.printerType)) return 'bambu'
+  return undefined
+}
+
+// Picking a Bambu printer without a URL switches to its built-in camera
+watch(
+  () => cameraStream.value.printerId,
+  (printerId) => {
+    if (cameraStream.value.sourceType === 'url' && !cameraStream.value.streamURL?.trim()) {
+      const suggestion = suggestedSourceForPrinter(printerId)
+      if (suggestion) cameraStream.value.sourceType = suggestion
+    }
+  }
+)
+
+// Drop a printer that does not match the newly chosen source
+watch(
+  () => cameraStream.value.sourceType,
+  () => {
+    if (!isProxied.value) return
+    const stillValid = printerOptions.value.some((o) => o.value === cameraStream.value.printerId)
+    if (!stillValid) {
+      cameraStream.value.printerId = printerOptions.value.length === 1 ? printerOptions.value[0].value : undefined
+    }
+  }
+)
 
 // Form validation - Allow saving even if preview fails to load
 const isFormValid = computed(() => {
-  return (
-    cameraStream.value.name?.trim() &&
-    cameraStream.value.streamURL?.trim()
-  )
+  if (!cameraStream.value.name?.trim()) return false
+  if (isProxied.value) {
+    return cameraStream.value.printerId !== undefined && cameraStream.value.printerId !== null
+  }
+  return !!cameraStream.value.streamURL?.trim()
 })
 
 // Computed style for camera preview with transformations
@@ -343,10 +446,23 @@ function handleImageLoad() {
 }
 
 // Retry loading the camera stream
-function retryLoadImage() {
+async function retryLoadImage() {
   imageError.value = false
   imageLoading.value = true
   imageRetryKey.value++
+  await loadProxiedPreview()
+}
+
+async function loadProxiedPreview() {
+  const cameraId = dialog.context()?.cameraId
+  proxiedPreviewSrc.value = ''
+  if (!isDialogUpdate() || !cameraId || !isProxied.value) return
+  try {
+    proxiedPreviewSrc.value = await resolveCameraStreamSrc({ ...cameraStream.value, id: cameraId })
+  } catch {
+    imageError.value = true
+    imageLoading.value = false
+  }
 }
 
 // Watch for dialog context changes
@@ -365,6 +481,8 @@ watch(
       cameraStream.value.rotationClockwise = 0
       cameraStream.value.flipHorizontal = false
       cameraStream.value.flipVertical = false
+      cameraStream.value.sourceType = 'url'
+      proxiedPreviewSrc.value = ''
       return
     }
 
@@ -382,6 +500,8 @@ watch(
       cameraStream.value.rotationClockwise = stream.cameraStream.rotationClockwise ?? 0
       cameraStream.value.flipHorizontal = stream.cameraStream.flipHorizontal ?? false
       cameraStream.value.flipVertical = stream.cameraStream.flipVertical ?? false
+      cameraStream.value.sourceType = stream.cameraStream.sourceType ?? 'url'
+      void loadProxiedPreview()
     }
   }
 )
@@ -396,13 +516,14 @@ async function createCamera() {
   saving.value = true
   try {
     await CameraStreamService.createCameraStream({
-      streamURL: cameraStream.value.streamURL,
+      streamURL: isProxied.value ? '' : cameraStream.value.streamURL,
       name: cameraStream.value.name,
       printerId: cameraStream.value.printerId,
       aspectRatio: cameraStream.value.aspectRatio,
       rotationClockwise: cameraStream.value.rotationClockwise,
       flipHorizontal: cameraStream.value.flipHorizontal,
-      flipVertical: cameraStream.value.flipVertical
+      flipVertical: cameraStream.value.flipVertical,
+      sourceType: cameraStream.value.sourceType
     })
     await queryClient.refetchQueries({ queryKey: ['cameraStream'] })
     dialog.closeDialog()
@@ -425,13 +546,14 @@ async function updateCamera() {
   saving.value = true
   try {
     await CameraStreamService.updateCameraStream(cameraId, {
-      streamURL: cameraStream.value.streamURL,
+      streamURL: isProxied.value ? '' : cameraStream.value.streamURL,
       name: cameraStream.value.name,
       printerId: cameraStream.value.printerId,
       aspectRatio: cameraStream.value.aspectRatio,
       rotationClockwise: cameraStream.value.rotationClockwise,
       flipHorizontal: cameraStream.value.flipHorizontal,
-      flipVertical: cameraStream.value.flipVertical
+      flipVertical: cameraStream.value.flipVertical,
+      sourceType: cameraStream.value.sourceType
     })
     await queryClient.refetchQueries({ queryKey: ['cameraStream'] })
     dialog.closeDialog()
@@ -487,6 +609,11 @@ code {
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 0.875em;
+}
+
+.source-toggle {
+  flex-wrap: wrap;
+  height: auto !important;
 }
 
 .preview-header {

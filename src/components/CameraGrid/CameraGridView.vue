@@ -256,10 +256,10 @@
               :style="getCameraContainerStyle(camera.cameraStream)"
             >
               <img
-                v-if="camera.cameraStream.id"
+                v-if="camera.cameraStream.id && cameraSources.srcFor(camera.cameraStream)"
                 alt="Camera stream"
                 v-show="camera.cameraStream.id && !cameraErrors[camera.cameraStream.id] && !cameraLoading[camera.cameraStream.id]"
-                :src="camera.cameraStream.streamURL"
+                :src="cameraSources.srcFor(camera.cameraStream)"
                 class="camera-stream"
                 :style="getCameraTransformStyle(camera.cameraStream)"
                 @error="handleCameraError(camera.cameraStream.id)"
@@ -285,7 +285,22 @@
                   color="error"
                 >videocam_off</v-icon>
                 <div class="text-body-2 font-weight-bold mt-2">Camera stream unavailable</div>
-                <div class="text-caption text-medium-emphasis mt-1">Unable to connect to stream</div>
+                <div class="text-caption text-medium-emphasis mt-1">
+                  {{ cameraSources.errors.value[camera.cameraStream.id]
+                    || (isProxiedCameraSource(camera.cameraStream.sourceType)
+                      ? 'The printer camera did not respond'
+                      : 'Unable to connect to stream') }}
+                </div>
+                <v-btn
+                  size="small"
+                  variant="text"
+                  color="primary"
+                  class="mt-2"
+                  @click="retryCamera(camera.cameraStream.id)"
+                >
+                  <v-icon start>refresh</v-icon>
+                  Retry
+                </v-btn>
               </div>
             </div>
 
@@ -339,6 +354,8 @@ import { usePrinterStore } from '@/store/printer.store'
 import { useFileExplorer } from '@/shared/file-explorer.composable'
 import type { PrinterDto } from '@/models/printers/printer.model'
 import { getPrinterTypeName } from '@/shared/printer-types.constants'
+import { useCameraSources } from '@/shared/camera-source.composable'
+import { isProxiedCameraSource } from '@/models/camera-streams/camera-stream'
 import { usePrinterFilters } from '@/shared/printer-filter.composable'
 import PrinterTagFilter from '@/components/Generic/Filters/PrinterTagFilter.vue'
 import PrinterTypeFilter from '@/components/Generic/Filters/PrinterTypeFilter.vue'
@@ -347,6 +364,7 @@ const route = useRoute()
 const printerStore = usePrinterStore()
 const dialog = useDialog(DialogName.AddOrUpdateCameraDialog)
 const fileExplorer = useFileExplorer()
+const cameraSources = useCameraSources()
 
 const {
   selectedTags,
@@ -480,6 +498,24 @@ function handleCameraError(cameraId?: number) {
   }
 }
 
+async function refreshCameraSource(cameraStream: CameraWithPrinter['cameraStream']) {
+  await cameraSources.refresh(cameraStream)
+  const id = cameraStream.id
+  if (id && cameraSources.errors.value[id]) {
+    cameraErrors[id] = true
+    cameraLoading[id] = false
+  }
+}
+
+// Retry a camera; proxied cameras get a new ticket and reconnect through the server
+async function retryCamera(cameraId?: number) {
+  const camera = query.data.value?.find((c) => c.cameraStream.id === cameraId)
+  if (!cameraId || !camera) return
+  cameraErrors[cameraId] = false
+  cameraLoading[cameraId] = true
+  await refreshCameraSource(camera.cameraStream)
+}
+
 function handleCameraLoad(cameraId?: number) {
   if (cameraId) {
     cameraErrors[cameraId] = false
@@ -495,6 +531,8 @@ watch(
       cameras.forEach((camera) => {
         if (camera.cameraStream.id && cameraLoading[camera.cameraStream.id] === undefined) {
           cameraLoading[camera.cameraStream.id] = true
+          // Proxied printer cameras need a fresh access ticket for their stream URL
+          void refreshCameraSource(camera.cameraStream)
         }
       })
     }

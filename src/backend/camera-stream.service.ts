@@ -1,6 +1,7 @@
 import { BaseService } from './base.service'
 import {
   CameraStream,
+  CameraTicketDto,
   CreateCameraStreamDto
 } from '@/models/camera-streams/camera-stream'
 
@@ -29,5 +30,10 @@ export class CameraStreamService extends BaseService {
 
   static async deleteCameraStream(cameraStreamId: string | number) {
     return await this.delete(`/api/v2/camera-stream/${cameraStreamId}`)
+  }
+
+  /** Short-lived ticket so a proxied camera can be shown in an <img> tag */
+  static async getCameraTicket(cameraStreamId: string | number) {
+    return await this.get<CameraTicketDto>(`/api/v2/camera-proxy/${cameraStreamId}/ticket`)
   }
 }
