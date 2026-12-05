@@ -1,0 +1,522 @@
+<template>
+  <v-card>
+    <v-card-text>
+      <SettingSection
+        title="Notifications"
+        tooltip="Send print started / finished / failed / cancelled messages to Telegram, ntfy or a webhook, with a camera snapshot when the printer has a Bambu or Snapmaker camera."
+        :usecols="false"
+      >
+        <v-alert
+          v-if="profileLoaded && !isAdmin"
+          color="warning"
+          variant="tonal"
+          density="compact"
+        >
+          <strong>Admin role required</strong> to manage notification channels.
+        </v-alert>
+
+        <template v-else-if="isAdmin">
+          <div class="d-flex align-center mb-4">
+            <div class="text-body-2 text-medium-emphasis">
+              Messages go out when a print starts, finishes, fails or is cancelled on any printer.
+            </div>
+            <v-spacer />
+            <v-btn
+              color="primary"
+              prepend-icon="add"
+              :disabled="editorOpen"
+              @click="startCreate"
+            >
+              Add channel
+            </v-btn>
+          </div>
+
+          <!-- Editor -->
+          <v-card
+            v-if="editorOpen"
+            variant="outlined"
+            class="mb-4"
+            rounded="lg"
+          >
+            <v-card-title class="text-subtitle-1 font-weight-bold">
+              {{ form.id ? 'Edit channel' : 'New channel' }}
+            </v-card-title>
+            <v-card-text>
+              <v-form
+                ref="formRef"
+                @submit.prevent="save"
+              >
+                <v-row dense>
+                  <v-col
+                    cols="12"
+                    md="6"
+                  >
+                    <v-text-field
+                      v-model="form.name"
+                      label="Name"
+                      placeholder="e.g. Farm phone"
+                      variant="outlined"
+                      density="comfortable"
+                      :rules="[required]"
+                    />
+                  </v-col>
+                  <v-col
+                    cols="12"
+                    md="6"
+                  >
+                    <v-select
+                      v-model="form.type"
+                      :items="typeOptions"
+                      label="Type"
+                      variant="outlined"
+                      density="comfortable"
+                      :disabled="!!form.id"
+                    />
+                  </v-col>
+                </v-row>
+
+                <template v-if="form.type === 'telegram'">
+                  <v-alert
+                    type="info"
+                    variant="tonal"
+                    density="compact"
+                    class="mb-3"
+                  >
+                    <div class="text-caption">
+                      Create a bot with <strong>@BotFather</strong>, send it a message, then get your chat id from
+                      <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code>.
+                    </div>
+                  </v-alert>
+                  <v-row dense>
+                    <v-col
+                      cols="12"
+                      md="7"
+                    >
+                      <v-text-field
+                        v-model="form.config.botToken"
+                        label="Bot token"
+                        variant="outlined"
+                        density="comfortable"
+                        autocomplete="off"
+                        :rules="[required]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="5"
+                    >
+                      <v-text-field
+                        v-model="form.config.chatId"
+                        label="Chat id"
+                        variant="outlined"
+                        density="comfortable"
+                        :rules="[required]"
+                      />
+                    </v-col>
+                  </v-row>
+                </template>
+
+                <template v-else-if="form.type === 'ntfy'">
+                  <v-alert
+                    type="info"
+                    variant="tonal"
+                    density="compact"
+                    class="mb-3"
+                  >
+                    <div class="text-caption">
+                      Install the ntfy app and subscribe to the same topic. On the public ntfy.sh server, anyone who
+                      knows the topic can read it, so pick a long random topic or use your own server with a token.
+                    </div>
+                  </v-alert>
+                  <v-row dense>
+                    <v-col
+                      cols="12"
+                      md="5"
+                    >
+                      <v-text-field
+                        v-model="form.config.serverUrl"
+                        label="Server URL"
+                        placeholder="https://ntfy.sh"
+                        variant="outlined"
+                        density="comfortable"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="4"
+                    >
+                      <v-text-field
+                        v-model="form.config.topic"
+                        label="Topic"
+                        variant="outlined"
+                        density="comfortable"
+                        :rules="[required, topicRule]"
+                      >
+                        <template #append-inner>
+                          <v-btn
+                            icon="casino"
+                            size="x-small"
+                            variant="text"
+                            title="Generate a random topic"
+                            @click="form.config.topic = randomTopic()"
+                          />
+                        </template>
+                      </v-text-field>
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="3"
+                    >
+                      <v-text-field
+                        v-model="form.config.accessToken"
+                        label="Access token (optional)"
+                        variant="outlined"
+                        density="comfortable"
+                        autocomplete="off"
+                      />
+                    </v-col>
+                  </v-row>
+                </template>
+
+                <template v-else>
+                  <v-row dense>
+                    <v-col
+                      cols="12"
+                      md="8"
+                    >
+                      <v-text-field
+                        v-model="form.config.url"
+                        label="Webhook URL"
+                        placeholder="https://example.com/hooks/printfarm"
+                        variant="outlined"
+                        density="comfortable"
+                        :rules="[required]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="4"
+                    >
+                      <v-text-field
+                        v-model="form.config.secret"
+                        label="Signing secret (optional)"
+                        hint="Adds an X-Farm-Signature HMAC-SHA256 header"
+                        variant="outlined"
+                        density="comfortable"
+                        autocomplete="off"
+                      />
+                    </v-col>
+                  </v-row>
+                </template>
+
+                <div class="text-subtitle-2 mt-2 mb-1">Send when</div>
+                <v-chip-group
+                  v-model="form.events"
+                  multiple
+                  column
+                  selected-class="text-primary"
+                >
+                  <v-chip
+                    v-for="event in events"
+                    :key="event"
+                    :value="event"
+                    filter
+                    variant="outlined"
+                  >
+                    {{ eventLabel(event) }}
+                  </v-chip>
+                </v-chip-group>
+
+                <div class="d-flex flex-wrap ga-4 mt-2">
+                  <v-switch
+                    v-model="form.attachSnapshot"
+                    color="primary"
+                    label="Attach camera snapshot"
+                    hide-details
+                    density="compact"
+                  />
+                  <v-switch
+                    v-model="form.enabled"
+                    color="primary"
+                    label="Enabled"
+                    hide-details
+                    density="compact"
+                  />
+                </div>
+              </v-form>
+            </v-card-text>
+            <v-card-actions>
+              <v-spacer />
+              <v-btn
+                variant="text"
+                @click="editorOpen = false"
+              >
+                Cancel
+              </v-btn>
+              <v-btn
+                color="primary"
+                variant="elevated"
+                :loading="saving"
+                :disabled="!form.events.length"
+                @click="save"
+              >
+                Save
+              </v-btn>
+            </v-card-actions>
+          </v-card>
+
+          <!-- Channel list -->
+          <v-progress-linear
+            v-if="loading"
+            indeterminate
+            color="primary"
+          />
+          <div
+            v-else-if="!channels.length && !editorOpen"
+            class="text-center text-medium-emphasis py-8"
+          >
+            <v-icon
+              size="48"
+              class="mb-2"
+            >notifications_off</v-icon>
+            <div>No notification channels yet.</div>
+          </div>
+
+          <v-list
+            v-else
+            lines="two"
+            class="bg-transparent"
+          >
+            <v-list-item
+              v-for="channel in channels"
+              :key="channel.id"
+              rounded="lg"
+              class="mb-2 channel-item"
+            >
+              <template #prepend>
+                <v-avatar
+                  :color="channel.enabled ? 'primary' : 'grey'"
+                  variant="tonal"
+                >
+                  <v-icon>{{ typeIcon(channel.type) }}</v-icon>
+                </v-avatar>
+              </template>
+              <v-list-item-title class="font-weight-medium">
+                {{ channel.name }}
+                <v-chip
+                  size="x-small"
+                  class="ml-2"
+                  variant="tonal"
+                >{{ channel.type }}</v-chip>
+                <v-chip
+                  v-if="!channel.enabled"
+                  size="x-small"
+                  class="ml-1"
+                  color="warning"
+                  variant="tonal"
+                >disabled</v-chip>
+              </v-list-item-title>
+              <v-list-item-subtitle>
+                {{ channel.events.map(eventLabel).join(' · ') }}
+                <span v-if="channel.attachSnapshot"> · with snapshot</span>
+              </v-list-item-subtitle>
+              <template #append>
+                <v-btn
+                  size="small"
+                  variant="text"
+                  color="primary"
+                  :loading="testingId === channel.id"
+                  prepend-icon="send"
+                  @click="test(channel)"
+                >
+                  Test
+                </v-btn>
+                <v-btn
+                  size="small"
+                  variant="text"
+                  icon="edit"
+                  title="Edit"
+                  :disabled="editorOpen"
+                  @click="startEdit(channel)"
+                />
+                <v-btn
+                  size="small"
+                  variant="text"
+                  icon="delete"
+                  color="error"
+                  title="Delete"
+                  @click="remove(channel)"
+                />
+              </template>
+            </v-list-item>
+          </v-list>
+        </template>
+      </SettingSection>
+    </v-card-text>
+  </v-card>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import SettingSection from '@/components/Settings/Shared/SettingSection.vue'
+import {
+  NotificationChannelDto,
+  NotificationChannelInput,
+  NotificationChannelType,
+  NotificationService
+} from '@/backend/notification.service'
+import { useProfileStore } from '@/store/profile.store'
+import { useSnackbar } from '@/shared/snackbar.composable'
+
+type Editing = NotificationChannelInput & { id?: number }
+
+const profileStore = useProfileStore()
+const snackbar = useSnackbar()
+
+const channels = ref<NotificationChannelDto[]>([])
+const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled'])
+const editorOpen = ref(false)
+const form = ref<Editing>(emptyForm())
+const formRef = ref()
+const loading = ref(true)
+const saving = ref(false)
+const testingId = ref<number | null>(null)
+const profileLoaded = ref(false)
+const isAdmin = computed(() => profileStore.isAdmin)
+
+const typeOptions = [
+  { title: 'Telegram', value: 'telegram' },
+  { title: 'ntfy (push to phone)', value: 'ntfy' },
+  { title: 'Webhook (JSON)', value: 'webhook' }
+]
+
+const required = (v?: string) => !!v?.trim() || 'Required'
+const topicRule = (v?: string) => /^[A-Za-z0-9_-]{1,64}$/.test(v ?? '') || 'Letters, digits, - and _ only'
+
+function eventLabel(event: string) {
+  return (
+    {
+      'print.started': 'Started',
+      'print.completed': 'Finished',
+      'print.failed': 'Failed',
+      'print.cancelled': 'Cancelled'
+    } as Record<string, string>
+  )[event] ?? event
+}
+
+function typeIcon(type: NotificationChannelType) {
+  return type === 'telegram' ? 'send' : type === 'ntfy' ? 'notifications_active' : 'webhook'
+}
+
+function randomTopic() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12))
+  return 'farm_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function emptyForm(): Editing {
+  return {
+    name: '',
+    type: 'ntfy',
+    enabled: true,
+    config: { serverUrl: 'https://ntfy.sh', topic: randomTopic() },
+    events: ['print.completed', 'print.failed', 'print.cancelled'],
+    attachSnapshot: true
+  }
+}
+
+function startCreate() {
+  form.value = emptyForm()
+  editorOpen.value = true
+}
+
+function startEdit(channel: NotificationChannelDto) {
+  editorOpen.value = true
+  form.value = {
+    id: channel.id,
+    name: channel.name,
+    type: channel.type,
+    enabled: channel.enabled,
+    config: { ...channel.config },
+    events: [...channel.events],
+    attachSnapshot: channel.attachSnapshot
+  }
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const [list, eventKeys] = await Promise.all([
+      NotificationService.listChannels(),
+      NotificationService.listEvents()
+    ])
+    channels.value = list
+    events.value = eventKeys
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save() {
+  if (!editorOpen.value) return
+  const { valid } = (await formRef.value?.validate()) ?? { valid: true }
+  if (!valid) return
+  saving.value = true
+  try {
+    const { id, ...input } = form.value
+    // Drop empty optional fields so server-side defaults apply
+    input.config = Object.fromEntries(Object.entries(input.config).filter(([, v]) => v !== undefined && v !== ''))
+    if (id) {
+      await NotificationService.updateChannel(id, input)
+    } else {
+      await NotificationService.createChannel(input)
+    }
+    editorOpen.value = false
+    await load()
+    snackbar.info('Notification channel saved')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function test(channel: NotificationChannelDto) {
+  testingId.value = channel.id
+  try {
+    const result = await NotificationService.testChannel(channel.id)
+    if (result.ok) {
+      snackbar.info(`Test sent via ${channel.name}`)
+    } else {
+      snackbar.error(`Test via ${channel.name} failed`, result.error)
+    }
+  } finally {
+    testingId.value = null
+  }
+}
+
+async function remove(channel: NotificationChannelDto) {
+  if (!confirm(`Delete notification channel "${channel.name}"?`)) return
+  await NotificationService.deleteChannel(channel.id)
+  await load()
+}
+
+onMounted(async () => {
+  try {
+    await profileStore.getProfile()
+  } finally {
+    profileLoaded.value = true
+  }
+  if (profileStore.isAdmin) await load()
+  else loading.value = false
+})
+</script>
+
+<style scoped>
+.channel-item {
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+
+code {
+  background: rgba(var(--v-theme-on-surface), 0.1);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+</style>

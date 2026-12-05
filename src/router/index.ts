@@ -25,6 +25,7 @@ import FilesView from '../components/Files/FilesView.vue'
 import ExperimentalSettings from '@/components/Settings/ExperimentalSettings.vue'
 import SlicerSettings from '@/components/Settings/SlicerSettings.vue'
 import ApiKeysSettings from '@/components/Settings/ApiKeysSettings.vue'
+import NotificationSettings from '@/components/Settings/NotificationSettings.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
 import AboutSettings from "@/components/Settings/AboutSettings.vue";
 
@@ -146,6 +147,11 @@ const router = createRouter({
           path: 'slicer',
           meta: NeedsAuth,
           component: SlicerSettings
+        },
+        {
+          path: 'notifications',
+          meta: NeedsAuth,
+          component: NotificationSettings
         },
         {
           path: 'api-keys',

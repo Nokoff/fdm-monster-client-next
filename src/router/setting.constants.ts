@@ -10,6 +10,7 @@ export const settingPage = {
   experimental: "experimental",
   slicer: "slicer",
   apiKeys: "apiKeys",
+  notifications: "notifications",
   debugSocket: "debugSocket",
   about: "about",
 } as const;
@@ -74,6 +75,12 @@ export const settingsPage = {
     icon: "print",
     path: "/settings/slicer",
     divider: false, },
+  [settingPage.notifications]: {
+    title: "Notifications",
+    icon: "notifications",
+    path: "/settings/notifications",
+    divider: false,
+  },
   [settingPage.apiKeys]: {
     title: "API Keys",
     icon: "vpn_key",
