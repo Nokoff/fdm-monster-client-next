@@ -46,6 +46,7 @@ const items = [
   ['view_module', 'Printer Grid', '/printer-grid'],
   ['mdi:mdi-printer', 'Printers', '/printer-list'],
   ['mdi:mdi-tray-full', 'Farm', '/farm'],
+  ['mdi:mdi-receipt-text-outline', 'Orders', '/orders'],
   ['mdi:mdi-camera', 'Cameras', '/cameras'],
   ['mdi:mdi-history', 'Print Jobs', '/jobs'],
   ['mdi:mdi-folder', 'Files', '/files'],

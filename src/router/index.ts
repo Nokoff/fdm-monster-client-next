@@ -28,6 +28,7 @@ import ApiKeysSettings from '@/components/Settings/ApiKeysSettings.vue'
 import NotificationSettings from '@/components/Settings/NotificationSettings.vue'
 import CostingSettings from '@/components/Settings/CostingSettings.vue'
 import FarmView from '@/components/Farm/FarmView.vue'
+import OrdersView from '@/components/Farm/OrdersView.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
 import AboutSettings from "@/components/Settings/AboutSettings.vue";
 
@@ -182,6 +183,12 @@ const router = createRouter({
       name: RouteNames.Farm,
       meta: NeedsAuth,
       component: FarmView
+    },
+    {
+      path: '/orders',
+      name: RouteNames.Orders,
+      meta: NeedsAuth,
+      component: OrdersView
     },
     {
       path: '/jobs',
