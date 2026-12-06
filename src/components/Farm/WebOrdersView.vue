@@ -49,6 +49,16 @@
     >
       Last sync failed: {{ status.lastError }}
     </v-alert>
+    <v-alert
+      v-if="missingFiles.length"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
+      {{ missingFiles.length }} unit(s) are ready for print on the website but have no print file:
+      {{ missingFiles.map((u) => u.ref).join(', ') }}. Fix them on the website.
+    </v-alert>
     <div
       v-if="status?.configured"
       class="text-caption text-medium-emphasis mb-3"
@@ -115,6 +125,13 @@
               class="text-caption"
               :class="isLate(order) ? 'text-error' : 'text-medium-emphasis'"
             >ship by {{ order.shipBy }}</span>
+            <v-chip
+              v-if="order.status === 'paid' && order.units.some(missingFile)"
+              size="small"
+              color="warning"
+              variant="tonal"
+              prepend-icon="warning"
+            >print file missing</v-chip>
             <v-spacer />
             <span
               v-if="order.progress.ready"
@@ -197,6 +214,21 @@
                       class="text-caption text-error"
                     >{{ unit.fileError }}</div>
                   </div>
+                  <v-tooltip
+                    v-else-if="missingFile(unit)"
+                    location="top"
+                    text="The website has this unit ready for print but sent no print file"
+                  >
+                    <template #activator="{ props: tip }">
+                      <v-chip
+                        v-bind="tip"
+                        size="small"
+                        color="warning"
+                        variant="tonal"
+                        prepend-icon="warning"
+                      >Missing</v-chip>
+                    </template>
+                  </v-tooltip>
                   <span
                     v-else
                     class="text-medium-emphasis"
@@ -428,9 +460,16 @@ const summary = computed(() => {
     { label: 'Open orders', value: open.length },
     { label: 'Ready to print', value: units.filter((u) => u.fileState === 'ready' && !u.printStatus).length },
     { label: 'Printing', value: units.filter((u) => u.printStatus === 'printing').length },
-    { label: 'Waiting on design', value: units.filter((u) => !u.printFile).length }
+    { label: 'Waiting on design', value: units.filter((u) => !u.printFile && !missingFile(u)).length }
   ]
 })
+
+/** Ready for print on the website, yet no print file was sent (a website data issue) */
+const missingFile = (u: HeartfeltUnit) =>
+  !u.removed && !u.printFile && ['ready_for_print', 'printing'].includes(u.stage)
+const missingFiles = computed(() =>
+  orders.value.filter((o) => o.status === 'paid').flatMap((o) => o.units.filter(missingFile))
+)
 
 function personalisation(u: HeartfeltUnit) {
   const p = u.personalisation
