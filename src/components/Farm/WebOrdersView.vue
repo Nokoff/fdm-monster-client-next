@@ -59,11 +59,25 @@
       {{ missingFiles.length }} unit(s) are ready for print on the website but have no print file:
       {{ missingFiles.map((u) => u.ref).join(', ') }}. Fix them on the website.
     </v-alert>
+    <v-alert
+      v-if="status?.statusSync?.lastError && status.statusSync.pending"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
+      {{ status.statusSync.pending }} print status update(s) are waiting to reach the website and will be retried:
+      {{ status.statusSync.lastError }}
+    </v-alert>
     <div
       v-if="status?.configured"
       class="text-caption text-medium-emphasis mb-3"
     >
       {{ status.baseUrl }} · last sync {{ ago(status.lastSuccessAt) }} · {{ status.paletteSize }} palette colours
+      <template v-if="status.statusSync">
+        · print status to website
+        {{ status.statusSync.enabled ? 'on' : 'off' }}<template v-if="status.statusSync.pending">, {{ status.statusSync.pending }} waiting</template><template v-if="status.statusSync.rejected">, {{ status.statusSync.rejected }} rejected</template>
+      </template>
     </div>
 
     <v-row
@@ -274,6 +288,19 @@
                     v-if="unit.jobStatus"
                     class="text-caption text-medium-emphasis"
                   >job {{ unit.jobStatus.toLowerCase() }}</div>
+                  <v-tooltip
+                    v-if="unit.websiteStatus"
+                    location="top"
+                    :text="websiteTitle(unit.websiteStatus)"
+                  >
+                    <template #activator="{ props: tip }">
+                      <div
+                        v-bind="tip"
+                        class="text-caption"
+                        :class="websiteClass(unit.websiteStatus)"
+                      >website: {{ websiteLabel(unit.websiteStatus) }}</div>
+                    </template>
+                  </v-tooltip>
                 </td>
                 <td class="text-right text-no-wrap">
                   <template v-if="!unit.removed && order.status === 'paid'">
@@ -395,6 +422,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   HeartfeltFileState,
+  HeartfeltWebsiteStatus,
   HeartfeltOrder,
   HeartfeltService,
   HeartfeltStatus,
@@ -449,6 +477,21 @@ const FILE_STATES: Record<HeartfeltFileState, [string, string]> = {
 }
 const fileStateLabel = (s: HeartfeltFileState) => FILE_STATES[s][0]
 const fileStateColor = (s: HeartfeltFileState) => FILE_STATES[s][1]
+const websiteLabel = (w: HeartfeltWebsiteStatus) =>
+  w.state === 'sent'
+    ? `${w.status} ✓${w.stage ? ` (${stageLabel(w.stage)})` : ''}`
+    : w.state === 'rejected'
+      ? `${w.status} rejected`
+      : `${w.status} sending…`
+const websiteClass = (w: HeartfeltWebsiteStatus) =>
+  w.state === 'rejected' ? 'text-error' : w.state === 'pending' ? 'text-warning' : 'text-medium-emphasis'
+const websiteTitle = (w: HeartfeltWebsiteStatus) =>
+  `"${w.status}" from ${new Date(w.at).toLocaleString()}` +
+  (w.state === 'sent'
+    ? ' was accepted by the website'
+    : w.state === 'rejected'
+      ? ` was rejected by the website: ${w.error}`
+      : ` is waiting to be sent${w.error ? ` (${w.error})` : ''}`)
 const printColor = (s: string) => (s === 'printed' ? 'success' : s === 'failed' ? 'error' : 'info')
 
 const isOpen = (o: HeartfeltOrder) => o.status === 'paid' && o.progress.printed < o.progress.units

@@ -49,6 +49,16 @@ export interface HeartfeltUnit {
   printerId: number | null
   printedFileName: string | null
   printedAt: string | null
+  websiteStatus: HeartfeltWebsiteStatus | null
+}
+
+/** The newest print status event sent (or waiting to be sent) to the website for a unit */
+export interface HeartfeltWebsiteStatus {
+  status: 'printing' | 'printed' | 'failed'
+  state: 'pending' | 'sent' | 'rejected'
+  at: string
+  stage: string | null
+  error: string | null
 }
 
 export interface HeartfeltOrder {
@@ -76,6 +86,7 @@ export interface HeartfeltStatus {
   paletteSize: number
   orders: number
   units: number
+  statusSync?: { enabled: boolean; pending: number; rejected: number; lastSentAt: string | null; lastError: string | null }
 }
 
 export interface HeartfeltPollResult {
