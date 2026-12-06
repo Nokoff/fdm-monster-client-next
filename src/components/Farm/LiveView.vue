@@ -59,6 +59,43 @@
       />
     </div>
 
+    <!-- Overall farm status -->
+    <div
+      v-if="loaded"
+      class="farm-status mx-4 mb-4"
+      :class="farmStatus.ok ? 'farm-ok' : 'farm-alert'"
+      role="status"
+      aria-live="polite"
+    >
+      <v-icon
+        class="farm-status-icon"
+        size="56"
+      >{{ farmStatus.ok ? 'check_circle' : 'warning' }}</v-icon>
+      <div class="flex-grow-1" style="min-width: 0">
+        <div class="farm-status-label">Overall Farm Status</div>
+        <div class="farm-status-title">{{ farmStatus.title }}</div>
+        <div
+          v-if="farmStatus.ok"
+          class="farm-status-sub"
+        >{{ farmStatus.subtitle }}</div>
+        <div
+          v-else
+          class="d-flex flex-wrap ga-2 mt-2"
+        >
+          <button
+            v-for="i in farmStatus.issues"
+            :key="i.key"
+            type="button"
+            class="issue-pill"
+            :title="i.detail ?? ''"
+            @click="i.printerId !== null && scrollToPrinter(i.printerId)"
+          >
+            <span class="font-weight-bold">{{ i.name }}</span> · {{ i.reason }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div
       class="live-grid px-4 pb-4"
       :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
@@ -67,8 +104,9 @@
         v-for="p in printers"
         :key="p.printerId"
         rounded="lg"
+        :id="`live-printer-${p.printerId}`"
         class="live-card"
-        :class="`state-${p.state}`"
+        :class="[`state-${p.state}`, { 'needs-attention': problemFor(p) }]"
       >
         <!-- Header -->
         <div class="d-flex align-center px-3 py-2 ga-2 card-header">
@@ -254,6 +292,60 @@ const counts = computed(() => {
   ].filter((c) => c.value > 0)
 })
 
+/** Why a printer needs attention, or null when it is fine. Disabled printers are ignored. */
+function problemFor(p: LivePrinter): string | null {
+  if (!p.enabled) return null
+  if (p.state === 'error') return p.stateText || p.error || 'Error'
+  if (p.state === 'paused') return p.stateText ? `Paused: ${p.stateText}` : 'Paused'
+  if (p.state === 'offline' || !p.online) return p.error || 'Offline'
+  if (p.state === 'unknown') return 'Status unknown'
+  return null
+}
+
+interface FarmIssue {
+  key: string
+  printerId: number | null
+  name: string
+  reason: string
+  detail?: string
+}
+
+const farmStatus = computed(() => {
+  const issues: FarmIssue[] = []
+  if (lastError.value) {
+    issues.push({ key: 'server', printerId: null, name: 'Server', reason: lastError.value })
+  }
+  for (const p of printers.value) {
+    const reason = problemFor(p)
+    if (reason) issues.push({ key: `p${p.printerId}`, printerId: p.printerId, name: p.name, reason, detail: reason })
+  }
+  const active = printers.value.filter((p) => p.enabled)
+  const printing = active.filter((p) => p.state === 'printing').length
+  const finished = active.filter((p) => p.state === 'complete').length
+  const ok = issues.length === 0
+  const n = issues.filter((i) => i.printerId !== null).length
+  return {
+    ok,
+    issues,
+    title: ok
+      ? 'All good: no printer needs attention'
+      : n
+        ? `Attention needed: ${n} printer${n === 1 ? '' : 's'}`
+        : 'Attention needed',
+    subtitle: [
+      `${active.length} printer${active.length === 1 ? '' : 's'} online`,
+      printing ? `${printing} printing` : null,
+      finished ? `${finished} finished, ready to clear` : null
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+})
+
+function scrollToPrinter(printerId: number) {
+  document.getElementById(`live-printer-${printerId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 function stateColor(state: LiveState) {
   return (
     {
@@ -412,6 +504,87 @@ onUnmounted(() => {
 
 .state-error {
   border-color: rgba(var(--v-theme-error), 0.8);
+}
+
+/* Overall farm status banner */
+.farm-status {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+  border-radius: 14px;
+  color: #fff;
+}
+
+.farm-ok {
+  background: linear-gradient(135deg, #1b8a3a, #2e7d32);
+  box-shadow: 0 4px 18px rgba(46, 125, 50, 0.35);
+}
+
+.farm-alert {
+  background: linear-gradient(135deg, #d32f2f, #b71c1c);
+  animation: alert-glow 1.4s ease-in-out infinite;
+}
+
+@keyframes alert-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(229, 57, 53, 0);
+  }
+}
+
+.farm-alert .farm-status-icon {
+  animation: pulse 1s infinite;
+}
+
+.farm-status-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.farm-status-title {
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.farm-status-sub {
+  font-size: 1rem;
+  opacity: 0.9;
+}
+
+.issue-pill {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.issue-pill:hover {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.size-S .farm-status {
+  padding: 10px 16px;
+  gap: 12px;
+}
+
+.size-S .farm-status-title {
+  font-size: 1.4rem;
+}
+
+.live-card.needs-attention {
+  border-color: rgb(var(--v-theme-error));
+  box-shadow: 0 0 0 3px rgba(var(--v-theme-error), 0.35);
 }
 
 .state-dot {

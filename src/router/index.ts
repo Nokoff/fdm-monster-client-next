@@ -49,7 +49,7 @@ const router = createRouter({
       path: '/',
       name: RouteNames.Home,
       meta: NeedsAuth,
-      component: DashboardView
+      redirect: '/live'
     },
     {
       path: '/dashboard',

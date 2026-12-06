@@ -42,8 +42,8 @@
 import imgLogo from '@/assets/logo.png'
 
 const items = [
-  ['dashboard', 'Dashboard', '/dashboard'],
   ['mdi:mdi-monitor-dashboard', 'Live', '/live'],
+  ['dashboard', 'Dashboard', '/dashboard'],
   ['view_module', 'Printer Grid', '/printer-grid'],
   ['mdi:mdi-printer', 'Printers', '/printer-list'],
   ['mdi:mdi-tray-full', 'Farm', '/farm'],
