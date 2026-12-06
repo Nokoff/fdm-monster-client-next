@@ -113,6 +113,14 @@
           <span class="state-dot" />
           <span class="text-subtitle-1 font-weight-bold text-truncate">{{ p.name }}</span>
           <v-spacer />
+          <span
+            v-if="p.order"
+            class="order-number text-body-2 font-weight-bold text-no-wrap"
+            :title="orderTitle(p.order)"
+          >
+            <v-icon size="x-small">mdi:mdi-web</v-icon>
+            #{{ p.order.orderNumber }}
+          </span>
           <v-chip
             size="small"
             :color="stateColor(p.state)"
@@ -174,9 +182,8 @@
               class="order-line text-caption text-truncate"
               :title="orderTitle(p.order)"
             >
-              <v-icon size="x-small">mdi:mdi-web</v-icon>
-              #{{ p.order.orderNumber }} · {{ p.order.customerName }}
-              <span v-if="p.order.units.length"> · {{ p.order.units.map((u) => u.ref.replace(/^ORD-d+-/, '#')).join(', ') }}</span>
+              {{ p.order.customerName }}
+              <span v-if="p.order.units.length"> · {{ p.order.units.map((u) => u.ref.replace(/^ORD-\d+-/, '#')).join(', ') }}</span>
               <span v-if="p.order.shipBy"> · ship by {{ p.order.shipBy }}</span>
             </div>
             <div class="d-flex align-center ga-2 mt-1">
