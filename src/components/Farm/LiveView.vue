@@ -69,19 +69,19 @@
     <div
       v-if="loaded"
       class="farm-status mx-4 mb-4"
-      :class="farmStatus.ok ? 'farm-ok' : 'farm-alert'"
+      :class="`farm-${farmStatus.mode}`"
       role="status"
       aria-live="polite"
     >
       <v-icon
         class="farm-status-icon"
         :size="xs ? 32 : 56"
-      >{{ farmStatus.ok ? 'check_circle' : 'warning' }}</v-icon>
+      >{{ { ok: 'check_circle', finished: 'task_alt', alert: 'warning' }[farmStatus.mode] }}</v-icon>
       <div class="flex-grow-1" style="min-width: 0">
         <div class="farm-status-label">Overall Farm Status</div>
         <div class="farm-status-title">{{ farmStatus.title }}</div>
         <div
-          v-if="farmStatus.ok"
+          v-if="farmStatus.mode === 'ok'"
           class="farm-status-sub"
         >{{ farmStatus.subtitle }}</div>
         <div
@@ -133,7 +133,14 @@
         rounded="lg"
         :id="`live-printer-${p.printerId}`"
         class="live-card"
-        :class="[`state-${p.state}`, { 'is-waiting': isWaiting(p), 'needs-attention': problemFor(p) && !isWaiting(p) }]"
+        :class="[
+          `state-${p.state}`,
+          {
+            'is-waiting': isWaiting(p),
+            'is-finished': isFinished(p),
+            'needs-attention': problemFor(p) && !isWaiting(p) && !isFinished(p)
+          }
+        ]"
       >
         <!-- Header -->
         <div class="d-flex align-center px-3 py-2 ga-2 card-header">
@@ -519,8 +526,15 @@ function problemFor(p: LivePrinter): string | null {
   const unitProblem = unitWarnings(p).find((w) => w.level !== 'info')
   if (unitProblem) return `${unitProblem.unit}: ${unitProblem.message}`
   // The farm should keep printing: a finished print is waiting on someone to clear the bed and start the next one
-  if (p.state === 'complete') return 'Finished: clear the bed and start the next print'
+  if (p.state === 'complete') return FINISHED_REASON
   return null
+}
+
+const FINISHED_REASON = 'Finished: clear the bed and start the next print'
+
+/** Finished and otherwise fine: highlighted blue. A finished printer with a real problem stays red. */
+function isFinished(p: LivePrinter): boolean {
+  return problemFor(p) === FINISHED_REASON
 }
 
 /** Standing still but not broken: highlighted yellow. An idle printer with a real problem stays red. */
@@ -538,6 +552,8 @@ interface FarmIssue {
   detail?: string
   /** What to do about it: the best next print for a finished printer */
   next?: NextPrintSuggestion
+  /** Finished and otherwise fine: shown, but does not raise the alert */
+  finished?: boolean
 }
 
 const farmStatus = computed(() => {
@@ -554,21 +570,28 @@ const farmStatus = computed(() => {
       name: p.name,
       reason,
       detail: reason,
-      next: p.state === 'complete' ? suggestionsFor(p)[0] : undefined
+      next: p.state === 'complete' ? suggestionsFor(p)[0] : undefined,
+      finished: isFinished(p)
     })
   }
   const active = printers.value.filter((p) => p.enabled)
   const printing = active.filter((p) => p.state === 'printing').length
-  const ok = issues.length === 0
-  const n = issues.filter((i) => i.printerId !== null).length
+  // Finished printers are routine work, not trouble: they keep the banner calm (blue, not red)
+  const alerts = issues.filter((i) => !i.finished)
+  const finished = issues.length - alerts.length
+  const mode: 'ok' | 'finished' | 'alert' = alerts.length ? 'alert' : finished ? 'finished' : 'ok'
+  const n = alerts.filter((i) => i.printerId !== null).length
   return {
-    ok,
+    mode,
     issues,
-    title: ok
-      ? 'All good: no printer needs attention'
-      : n
-        ? `Attention needed: ${n} printer${n === 1 ? '' : 's'}`
-        : 'Attention needed',
+    title:
+      mode === 'ok'
+        ? 'All good: no printer needs attention'
+        : mode === 'finished'
+          ? `${finished} printer${finished === 1 ? '' : 's'} finished: ready for the next print`
+          : n
+            ? `Attention needed: ${n} printer${n === 1 ? '' : 's'}`
+            : 'Attention needed',
     subtitle: [
       `${active.length} printer${active.length === 1 ? '' : 's'} online`,
       printing ? `${printing} printing` : null
@@ -792,6 +815,11 @@ onUnmounted(() => {
   box-shadow: 0 4px 18px rgba(46, 125, 50, 0.35);
 }
 
+.farm-finished {
+  background: linear-gradient(135deg, #1e88e5, #1565c0);
+  box-shadow: 0 4px 18px rgba(30, 136, 229, 0.35);
+}
+
 .farm-alert {
   background: linear-gradient(135deg, #d32f2f, #b71c1c);
   animation: alert-glow 1.4s ease-in-out infinite;
@@ -918,6 +946,30 @@ onUnmounted(() => {
 
 .live-card.is-waiting .card-header .state-dot {
   background: #000;
+}
+
+/* Blue for finished printers waiting on the bed to be cleared */
+.live-card.is-finished {
+  border: 4px solid #1e88e5;
+  box-shadow: 0 0 22px 4px rgba(30, 136, 229, 0.45);
+}
+
+.live-card.is-finished .card-header {
+  background: #1e88e5;
+  color: #fff;
+}
+
+.live-card.is-finished .card-header .order-number {
+  color: #fff;
+}
+
+.live-card.is-finished .card-header .v-chip {
+  background: #fff !important;
+  color: #1e88e5 !important;
+}
+
+.live-card.is-finished .card-header .state-dot {
+  background: #fff;
 }
 
 .state-dot {
