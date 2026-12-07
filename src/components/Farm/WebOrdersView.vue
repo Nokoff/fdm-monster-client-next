@@ -60,6 +60,16 @@
       {{ missingFiles.map((u) => u.ref).join(', ') }}. Fix them on the website.
     </v-alert>
     <v-alert
+      v-if="printFixUnits.length"
+      type="info"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
+      {{ printFixUnits.length }} unit(s) are waiting for a print fix on the website and will not be printed until the
+      artist uploads a fixed file: {{ printFixUnits.map((u) => u.ref).join(', ') }}.
+    </v-alert>
+    <v-alert
       v-if="status?.statusSync?.lastError && status.statusSync.pending"
       type="warning"
       variant="tonal"
@@ -146,6 +156,20 @@
               variant="tonal"
               prepend-icon="warning"
             >print file missing</v-chip>
+            <v-chip
+              v-if="order.units.some((u) => !u.removed && u.stage === 'print_fix')"
+              size="small"
+              color="deep-orange"
+              variant="tonal"
+              prepend-icon="build"
+            >print fix</v-chip>
+            <v-chip
+              v-if="order.units.some((u) => attention(u).length)"
+              size="small"
+              :color="order.units.some((u) => attention(u).some((w) => w.level === 'error')) ? 'error' : 'warning'"
+              variant="tonal"
+              prepend-icon="warning"
+            >check prints</v-chip>
             <v-spacer />
             <span
               v-if="order.progress.ready"
@@ -209,6 +233,10 @@
                     :color="stageColor(unit.stage)"
                     variant="tonal"
                   >{{ stageLabel(unit.stage) }}</v-chip>
+                  <div
+                    v-if="unit.stage === 'print_fix'"
+                    class="text-caption text-deep-orange"
+                  >sent back to the artist: do not print</div>
                 </td>
                 <td>
                   <div v-if="unit.printFile">
@@ -219,6 +247,9 @@
                     >{{ fileStateLabel(unit.fileState) }}</v-chip>
                     <div class="text-caption text-medium-emphasis">
                       v{{ unit.printFile.version }}
+                      <span v-if="!unit.printFile.approved"> · not customer-approved</span>
+                      <span v-if="unit.fileVersion && unit.fileVersion !== unit.printFile.version">
+                        · farm has v{{ unit.fileVersion }}</span>
                       <span v-if="unit.printFile.kind"> · {{ unit.printFile.kind }}</span>
                       <span v-if="unit.printerModel"> · {{ unit.printerModel }}</span>
                       <span v-if="unit.printFile.size_bytes"> · {{ mb(unit.printFile.size_bytes) }}</span>
@@ -301,6 +332,23 @@
                       >website: {{ websiteLabel(unit.websiteStatus) }}</div>
                     </template>
                   </v-tooltip>
+                  <div
+                    v-for="w in unit.warnings"
+                    :key="w.code"
+                    class="text-caption d-flex align-start ga-1 warning-line"
+                    :class="warningClass(w)"
+                  >
+                    <v-icon size="x-small">{{ w.level === 'info' ? 'info' : 'warning' }}</v-icon>
+                    <span>
+                      {{ w.message }}
+                      <a
+                        v-if="unit.operationsUrl && w.level !== 'info'"
+                        :href="unit.operationsUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >Open in Operations</a>
+                    </span>
+                  </div>
                 </td>
                 <td class="text-right text-no-wrap">
                   <v-btn
@@ -311,8 +359,8 @@
                     size="small"
                     variant="text"
                     prepend-icon="open_in_new"
-                    title="Open this unit on the Heartfelt Creations website (needs a website sign-in)"
-                  >Website</v-btn>
+                    title="Open this unit in Operations on the Heartfelt Creations website (needs a staff sign-in there)"
+                  >Open in Operations</v-btn>
                   <v-btn
                     v-if="unit.fileState === 'ready'"
                     size="small"
@@ -331,20 +379,20 @@
                       @click="download(unit)"
                     >{{ unit.fileState === 'error' ? 'Retry' : 'Download' }}</v-btn>
                     <v-btn
-                      v-if="unit.fileState === 'ready'"
+                      v-if="printable(unit)"
                       size="small"
                       variant="text"
                       @click="openSuggestions(order, unit)"
                     >Suggest</v-btn>
                     <v-chip
-                      v-if="unit.fileState === 'ready' && unit.printFile?.kind === 'project'"
+                      v-if="printable(unit) && unit.printFile?.kind === 'project'"
                       size="small"
                       color="amber"
                       variant="tonal"
                       title="Unsliced project: open it from Files, slice it for the suggested printer and upload the sliced file named after the unit reference"
                     >Needs slicing</v-chip>
                     <v-btn
-                      v-else-if="unit.fileState === 'ready'"
+                      v-else-if="printable(unit)"
                       size="small"
                       variant="tonal"
                       color="primary"
@@ -352,6 +400,23 @@
                       :loading="busy[unit.ref]"
                       @click="queue(unit)"
                     >{{ jobActive(unit) ? 'Queued' : 'Queue' }}</v-btn>
+                    <v-btn
+                      v-if="canPrintEarly(unit)"
+                      size="small"
+                      variant="tonal"
+                      color="warning"
+                      prepend-icon="bolt"
+                      title="Admins only: print before Ready to Print"
+                      @click="askPrintEarly(unit)"
+                    >Print early</v-btn>
+                    <v-chip
+                      v-else-if="unit.earlyPrint && jobActive(unit)"
+                      size="small"
+                      color="warning"
+                      variant="tonal"
+                      prepend-icon="bolt"
+                      :title="`Early print by ${unit.earlyPrint.by}`"
+                    >early print queued</v-chip>
                   </template>
                   <v-menu>
                     <template #activator="{ props: menu }">
@@ -434,6 +499,51 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <v-dialog
+      v-model="earlyOpen"
+      max-width="560"
+    >
+      <v-card v-if="earlyUnit">
+        <v-card-title>Print {{ earlyUnit.ref }} early?</v-card-title>
+        <v-card-text>
+          <p class="mb-2">
+            This unit is at <strong>{{ stageLabel(earlyUnit.stage) }}</strong>, not Ready to Print. Its file
+            (<strong>v{{ earlyUnit.printFile?.version }}</strong>) will be added to the farm pool and printed on the next
+            free matching printer.
+          </p>
+          <v-alert
+            v-if="!earlyUnit.printFile?.approved"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            class="mb-2"
+          >
+            The customer has <strong>not approved</strong> this file yet. If they ask for a change, this print is wasted.
+          </v-alert>
+          <v-alert
+            v-else
+            type="info"
+            variant="tonal"
+            density="compact"
+            class="mb-2"
+          >The customer has approved this file.</v-alert>
+          <div class="text-caption text-medium-emphasis">
+            Your name, the time, the stage and the file version are recorded, and the job is marked as an early print.
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn @click="earlyOpen = false">Cancel</v-btn>
+          <v-btn
+            color="warning"
+            variant="flat"
+            :loading="busy[earlyUnit.ref]"
+            @click="printEarly(earlyUnit)"
+          >Print early</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-container>
 </template>
 
@@ -446,12 +556,15 @@ import {
   HeartfeltService,
   HeartfeltStatus,
   HeartfeltUnit,
+  HeartfeltUnitWarning,
   PrinterSuggestion
 } from '@/backend/heartfelt.service'
 import { FarmService } from '@/backend/farm.service'
 import { useSnackbar } from '@/shared/snackbar.composable'
+import { useProfileStore } from '@/store/profile.store'
 
 const snackbar = useSnackbar()
+const profile = useProfileStore()
 const orders = ref<HeartfeltOrder[]>([])
 const status = ref<HeartfeltStatus | null>(null)
 const printers = ref<Record<number, string>>({})
@@ -477,6 +590,7 @@ const STAGES: Record<string, [string, string]> = {
   changes_requested: ['Changes requested', 'orange'],
   design_approved: ['Design approved', 'teal'],
   awaiting_print_approval: ['Print check', 'amber'],
+  print_fix: ['Waiting for print fix', 'deep-orange'],
   ready_for_print: ['Ready for print', 'primary'],
   printing: ['Printing', 'info'],
   qa: ['QA', 'purple'],
@@ -492,7 +606,8 @@ const FILE_STATES: Record<HeartfeltFileState, [string, string]> = {
   pending: ['Downloading soon', 'info'],
   ready: ['Downloaded', 'success'],
   stale: ['Newer version', 'warning'],
-  error: ['Download failed', 'error']
+  error: ['Download failed', 'error'],
+  print_fix: ['On hold: print fix', 'deep-orange']
 }
 const fileStateLabel = (s: HeartfeltFileState) => FILE_STATES[s][0]
 const fileStateColor = (s: HeartfeltFileState) => FILE_STATES[s][1]
@@ -507,10 +622,18 @@ const websiteClass = (w: HeartfeltWebsiteStatus) =>
 const websiteTitle = (w: HeartfeltWebsiteStatus) =>
   `"${w.status}" from ${new Date(w.at).toLocaleString()}` +
   (w.state === 'sent'
-    ? ' was accepted by the website'
+    ? w.ignored
+      ? ` was accepted but not applied by the website (${w.ignored.replace(/_/g, ' ')})`
+      : w.duplicate
+        ? ' had already been applied by the website (duplicate)'
+        : ' was accepted by the website'
     : w.state === 'rejected'
       ? ` was rejected by the website: ${w.error}`
       : ` is waiting to be sent${w.error ? ` (${w.error})` : ''}`)
+const warningClass = (w: HeartfeltUnitWarning) =>
+  w.level === 'error' ? 'text-error' : w.level === 'warning' ? 'text-warning' : 'text-medium-emphasis'
+/** Warnings that need someone to look (not the informational early-print note) */
+const attention = (u: HeartfeltUnit) => (u.removed ? [] : u.warnings.filter((w) => w.level !== 'info'))
 const printColor = (s: string) => (s === 'printed' ? 'success' : s === 'failed' ? 'error' : 'info')
 
 const isOpen = (o: HeartfeltOrder) => o.status === 'paid' && o.progress.printed < o.progress.units
@@ -520,8 +643,9 @@ const summary = computed(() => {
   const units = open.flatMap((o) => o.units.filter((u) => !u.removed))
   return [
     { label: 'Open orders', value: open.length },
-    { label: 'Ready to print', value: units.filter((u) => u.fileState === 'ready' && !u.printStatus).length },
+    { label: 'Ready to print', value: units.filter((u) => printable(u) && !u.printStatus).length },
     { label: 'Printing', value: units.filter((u) => u.printStatus === 'printing').length },
+    { label: 'Waiting for print fix', value: units.filter((u) => u.stage === 'print_fix').length },
     { label: 'Waiting on design', value: units.filter((u) => !u.printFile && !missingFile(u)).length }
   ]
 })
@@ -529,6 +653,9 @@ const summary = computed(() => {
 /** Ready for print on the website, yet no print file was sent (a website data issue) */
 const missingFile = (u: HeartfeltUnit) =>
   !u.removed && !u.printFile && ['ready_for_print', 'printing'].includes(u.stage)
+const printFixUnits = computed(() =>
+  orders.value.filter((o) => o.status === 'paid').flatMap((o) => o.units.filter((u) => !u.removed && u.stage === 'print_fix'))
+)
 const missingFiles = computed(() =>
   orders.value.filter((o) => o.status === 'paid').flatMap((o) => o.units.filter(missingFile))
 )
@@ -542,6 +669,15 @@ function personalisation(u: HeartfeltUnit) {
 }
 const canDownload = (u: HeartfeltUnit) =>
   !!u.printFile?.approved && ['pending', 'stale', 'error'].includes(u.fileState)
+/** Printable means stage, not file: only Ready to Print units with their current file downloaded */
+const printable = (u: HeartfeltUnit) => u.stage === 'ready_for_print' && u.fileState === 'ready'
+const EARLY_STAGES = ['design_approved', 'awaiting_print_approval']
+const canPrintEarly = (u: HeartfeltUnit) =>
+  profile.isAdmin &&
+  EARLY_STAGES.includes(u.stage) &&
+  !!u.printFile &&
+  u.printFile.kind !== 'project' &&
+  !jobActive(u)
 const jobActive = (u: HeartfeltUnit) => !!u.jobStatus && ['QUEUED', 'PRINTING', 'PAUSED'].includes(u.jobStatus)
 const printerName = (id: number) => printers.value[id] ?? `printer ${id}`
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`
@@ -610,6 +746,16 @@ async function saveFile(u: HeartfeltUnit) {
 }
 const download = (u: HeartfeltUnit) => withBusy(u, () => HeartfeltService.download(u.ref), `${u.ref} downloaded`)
 const queue = (u: HeartfeltUnit) => withBusy(u, () => HeartfeltService.queue(u.ref), `${u.ref} added to the farm pool`)
+const earlyOpen = ref(false)
+const earlyUnit = ref<HeartfeltUnit | null>(null)
+function askPrintEarly(u: HeartfeltUnit) {
+  earlyUnit.value = u
+  earlyOpen.value = true
+}
+const printEarly = (u: HeartfeltUnit) =>
+  withBusy(u, () => HeartfeltService.printEarly(u.ref), `${u.ref} added to the farm pool as an early print`).then(
+    () => (earlyOpen.value = false)
+  )
 const setPrinted = (u: HeartfeltUnit, s: 'printed' | 'failed' | null) =>
   withBusy(u, () => HeartfeltService.setPrintStatus(u.ref, s), `${u.ref} updated`)
 
@@ -640,6 +786,10 @@ onUnmounted(() => clearInterval(timer))
   height: 16px;
   border-radius: 50%;
   border: 1px solid rgba(128, 128, 128, 0.6);
+}
+.warning-line {
+  max-width: 280px;
+  white-space: normal;
 }
 .wrap {
   white-space: normal;

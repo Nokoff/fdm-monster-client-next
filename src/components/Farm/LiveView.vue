@@ -218,6 +218,23 @@
               </span>
               <span v-if="p.order.shipBy"> · ship by {{ p.order.shipBy }}</span>
             </div>
+            <div
+              v-for="w in unitWarnings(p)"
+              :key="w.key"
+              class="unit-warning text-caption"
+              :class="`level-${w.level}`"
+              :title="w.message"
+            >
+              <v-icon size="x-small">{{ w.level === 'info' ? 'info' : 'warning' }}</v-icon>
+              {{ w.unit }}: {{ w.message }}
+              <a
+                v-if="w.url"
+                :href="w.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                @click.stop
+              >Open in Operations</a>
+            </div>
             <div class="d-flex align-center ga-2 mt-1">
               <v-progress-linear
                 :model-value="p.progress ?? 0"
@@ -435,6 +452,9 @@ function problemFor(p: LivePrinter): string | null {
   if (p.state === 'paused') return p.stateText ? `Paused: ${p.stateText}` : 'Paused'
   if (p.state === 'offline' || !p.online) return p.error || 'Offline'
   if (p.state === 'unknown') return 'Status unknown'
+  // The website sent the unit back for a print fix, or it is printing before Ready to Print or an old file version
+  const unitProblem = unitWarnings(p).find((w) => w.level !== 'info')
+  if (unitProblem) return `${unitProblem.unit}: ${unitProblem.message}`
   // The farm should keep printing: a finished print is waiting on someone to clear the bed and start the next one
   if (p.state === 'complete') return 'Finished: clear the bed and start the next print'
   return null
@@ -530,6 +550,21 @@ function eta(remainingSeconds: number) {
   const sameDay = done.toDateString() === new Date(now.value).toDateString()
   const time = done.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return sameDay ? time : `${done.toLocaleDateString([], { weekday: 'short' })} ${time}`
+}
+
+/** Website warnings for the units this printer is on, most serious first */
+function unitWarnings(p: LivePrinter) {
+  const rank = { error: 0, warning: 1, info: 2 }
+  return (p.order?.units ?? [])
+    .flatMap((u) =>
+      (u.warnings ?? []).map((w) => ({
+        ...w,
+        key: `${u.ref}-${w.code}`,
+        unit: u.ref.replace(/^ORD-\d+-/, '#'),
+        url: u.operationsUrl
+      }))
+    )
+    .sort((a, b) => rank[a.level] - rank[b.level])
 }
 
 function orderTitle(o: FileOrderMatch) {
@@ -981,6 +1016,29 @@ onUnmounted(() => {
   line-height: 1.5;
 }
 
+.unit-warning {
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.unit-warning.level-error {
+  background: rgba(var(--v-theme-error), 0.85);
+  color: #fff;
+  font-weight: 600;
+}
+.unit-warning.level-warning {
+  background: rgba(var(--v-theme-warning), 0.85);
+  color: #000;
+}
+.unit-warning.level-info {
+  background: rgba(0, 0, 0, 0.35);
+}
+.unit-warning a {
+  color: inherit;
+  text-decoration: underline;
+}
 .order-unit-link {
   color: inherit;
   font-weight: 700;

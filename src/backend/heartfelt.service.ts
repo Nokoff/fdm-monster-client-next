@@ -9,6 +9,31 @@ export type HeartfeltFileState =
   | 'ready'
   | 'stale'
   | 'error'
+  /** Sent back for a print fix on the website: the cached file must not be printed */
+  | 'print_fix'
+
+/** Something staff should check on a unit: a print fix while printing, an early print, an old file version... */
+export interface HeartfeltUnitWarning {
+  level: 'info' | 'warning' | 'error'
+  code:
+    | 'print_fix_while_printing'
+    | 'printed_during_print_fix'
+    | 'printed_early'
+    | 'early_print'
+    | 'old_file_version'
+    | 'website_stage_mismatch'
+  message: string
+}
+
+/** Who started a unit before Ready to Print, and with what */
+export interface HeartfeltEarlyPrint {
+  by: string
+  at: string
+  stage: string
+  fileVersion: number
+  approved: boolean
+  jobId: number
+}
 
 export interface HeartfeltFilament {
   slot: number
@@ -53,6 +78,11 @@ export interface HeartfeltUnit {
   /** The unit's page in the website's Operations area (needs a staff sign-in there) */
   operationsUrl: string | null
   websiteStatus: HeartfeltWebsiteStatus | null
+  /** print_file.version of the farm's downloaded copy */
+  fileVersion: number | null
+  printStartStage: string | null
+  earlyPrint: HeartfeltEarlyPrint | null
+  warnings: HeartfeltUnitWarning[]
 }
 
 /** The newest print status event sent (or waiting to be sent) to the website for a unit */
@@ -62,6 +92,11 @@ export interface HeartfeltWebsiteStatus {
   at: string
   stage: string | null
   error: string | null
+  sentAt: string | null
+  /** The website had already applied this event */
+  duplicate: boolean
+  /** Accepted but not applied, e.g. "older_than_last_event" */
+  ignored: string | null
 }
 
 export interface HeartfeltOrder {
@@ -140,6 +175,12 @@ export interface FileOrderMatch {
     stage: string
     personalisation: Record<string, unknown> | null
     operationsUrl: string | null
+    printStatus: string | null
+    /** The website's current print file version */
+    printFileVersion: number | null
+    /** The version the printer's file holds, when its name tells */
+    printingVersion: number | null
+    warnings: HeartfeltUnitWarning[]
   }[]
 }
 
@@ -164,6 +205,11 @@ export class HeartfeltService extends BaseService {
 
   static async queue(ref: string) {
     return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/queue`)
+  }
+
+  /** Admins only: start a unit before Ready to Print (the caller confirms with the user first) */
+  static async printEarly(ref: string) {
+    return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/print-early`)
   }
 
   static async setPrintStatus(ref: string, printStatus: 'printed' | 'failed' | null) {
