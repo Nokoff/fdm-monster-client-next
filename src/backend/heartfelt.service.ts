@@ -120,6 +120,8 @@ export interface NextPrintSuggestion {
   itemName: string | null
   shipBy: string | null
   operationsUrl: string | null
+  /** The print file is an unsliced project that must be sliced before it can print */
+  needsSlicing: boolean
   matchedColours: number
   neededColours: number
   missing: { color: string; type: string | null; paletteName: string | null }[]
@@ -132,7 +134,13 @@ export interface FileOrderMatch {
   customerName: string
   shipBy: string | null
   matchedBy: 'ref' | 'label' | 'order'
-  units: { ref: string; itemName: string | null; stage: string; personalisation: Record<string, unknown> | null }[]
+  units: {
+    ref: string
+    itemName: string | null
+    stage: string
+    personalisation: Record<string, unknown> | null
+    operationsUrl: string | null
+  }[]
 }
 
 const base = '/api/v2/integrations/heartfelt'

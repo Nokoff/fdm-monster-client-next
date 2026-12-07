@@ -303,6 +303,25 @@
                   </v-tooltip>
                 </td>
                 <td class="text-right text-no-wrap">
+                  <v-btn
+                    v-if="unit.operationsUrl"
+                    :href="unit.operationsUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    size="small"
+                    variant="text"
+                    prepend-icon="open_in_new"
+                    title="Open this unit on the Heartfelt Creations website (needs a website sign-in)"
+                  >Website</v-btn>
+                  <v-btn
+                    v-if="unit.fileState === 'ready'"
+                    size="small"
+                    variant="text"
+                    prepend-icon="download"
+                    :loading="saving === unit.ref"
+                    title="Save the 3MF print file to this computer"
+                    @click="saveFile(unit)"
+                  >3MF</v-btn>
                   <template v-if="!unit.removed && order.status === 'paid'">
                     <v-btn
                       v-if="canDownload(unit)"
@@ -575,6 +594,18 @@ async function withBusy(u: HeartfeltUnit, fn: () => Promise<unknown>, done: stri
     await load()
   } finally {
     busy[u.ref] = false
+  }
+}
+/** Saves the unit's 3MF to this computer (the Download button above fetches it from the website to the farm) */
+const saving = ref<string | null>(null)
+async function saveFile(u: HeartfeltUnit) {
+  saving.value = u.ref
+  try {
+    await HeartfeltService.downloadFile(u.ref)
+  } catch {
+    snackbar.error('Could not save the 3MF', `${u.ref} has no downloaded print file yet`)
+  } finally {
+    saving.value = null
   }
 }
 const download = (u: HeartfeltUnit) => withBusy(u, () => HeartfeltService.download(u.ref), `${u.ref} downloaded`)

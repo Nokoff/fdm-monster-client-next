@@ -175,6 +175,21 @@
             class="thumb-badge"
           />
 
+          <!-- Pause / resume -->
+          <v-btn
+            v-if="p.online && (p.state === 'printing' || p.state === 'paused')"
+            class="job-control"
+            size="small"
+            variant="flat"
+            :color="p.state === 'paused' ? 'success' : 'warning'"
+            :prepend-icon="p.state === 'paused' ? 'play_arrow' : 'pause'"
+            :loading="controlBusy[p.printerId]"
+            :title="p.state === 'paused' ? 'Resume this print' : 'Pause this print'"
+            @click="togglePause(p)"
+          >
+            {{ p.state === 'paused' ? 'Resume' : 'Pause' }}
+          </v-btn>
+
           <!-- Job overlay -->
           <div
             v-if="p.fileName"
@@ -187,7 +202,20 @@
               :title="orderTitle(p.order)"
             >
               {{ p.order.customerName }}
-              <span v-if="p.order.units.length"> · {{ p.order.units.map((u) => u.ref.replace(/^ORD-\d+-/, '#')).join(', ') }}</span>
+              <span v-if="p.order.units.length"> ·
+                <template
+                  v-for="(u, i) in p.order.units"
+                  :key="u.ref"
+                ><template v-if="i">, </template><a
+                  v-if="u.operationsUrl"
+                  :href="u.operationsUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="order-unit-link"
+                  title="Open this unit on the Heartfelt Creations website (needs a website sign-in)"
+                  @click.stop
+                >{{ u.ref.replace(/^ORD-\d+-/, '#') }}<v-icon size="x-small">open_in_new</v-icon></a><template v-else>{{ u.ref.replace(/^ORD-\d+-/, '#') }}</template></template>
+              </span>
               <span v-if="p.order.shipBy"> · ship by {{ p.order.shipBy }}</span>
             </div>
             <div class="d-flex align-center ga-2 mt-1">
@@ -260,6 +288,14 @@
               :color="s.missing.length ? 'warning' : 'success'"
             >{{ s.missing.length ? 'swap_horiz' : 'check_circle' }}</v-icon>
             <span class="font-weight-bold">{{ suggestionLabel(s) }}</span>
+            <v-chip
+              v-if="s.needsSlicing"
+              size="x-small"
+              color="amber"
+              variant="flat"
+              class="ml-1 font-weight-bold"
+              title="Unsliced project: slice it for this printer before printing"
+            >Needs slicing</v-chip>
             · {{ swapText(s) }}
             <span v-if="s.shipBy"> · ship by {{ s.shipBy }}</span>
             <span
@@ -311,6 +347,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { FarmService, LiveFilamentSlot, LivePrinter, LiveState } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
+import { PrintersService } from '@/backend'
 import { HeartfeltService, type FileOrderMatch, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 
 const rootRef = ref<HTMLElement>()
@@ -428,7 +465,9 @@ const farmStatus = computed(() => {
       name: p.name,
       reason,
       detail: reason,
-      hint: best ? `Print next: ${suggestionLabel(best)} (${swapText(best)})` : undefined
+      hint: best
+        ? `Print next: ${suggestionLabel(best)} (${swapText(best)})${best.needsSlicing ? ', needs slicing' : ''}`
+        : undefined
     })
   }
   const active = printers.value.filter((p) => p.enabled)
@@ -525,6 +564,23 @@ async function retryCamera(p: LivePrinter) {
   if (!p.camera) return
   cameraFailed[p.printerId] = false
   await cameraSources.refresh({ id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' })
+}
+
+const controlBusy = reactive<Record<number, boolean>>({})
+async function togglePause(p: LivePrinter) {
+  const resume = p.state === 'paused'
+  controlBusy[p.printerId] = true
+  try {
+    if (resume) await PrintersService.resumePrintJob(p.printerId)
+    else await PrintersService.pausePrintJob(p.printerId)
+    // Show the new state straight away; the next poll confirms it
+    p.state = resume ? 'printing' : 'paused'
+    setTimeout(poll, 1500)
+  } catch {
+    lastError.value = `Could not ${resume ? 'resume' : 'pause'} ${p.name}`
+  } finally {
+    controlBusy[p.printerId] = false
+  }
 }
 
 async function updateThumbnail(p: LivePrinter) {
@@ -865,6 +921,13 @@ onUnmounted(() => {
   padding: 4px;
 }
 
+.job-control {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+}
+
 .overlay {
   position: absolute;
   left: 0;
@@ -916,6 +979,12 @@ onUnmounted(() => {
 
 .next-print {
   line-height: 1.5;
+}
+
+.order-unit-link {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .next-print-actions {
