@@ -11,6 +11,8 @@ export interface FarmPrinterStatus {
   busy: boolean
   bedClear: boolean
   autoDispatch: boolean
+  /** Only single-colour prints are offered to this printer */
+  singleColour: boolean
   printerModel: string | null
   bedStateChangedAt: string | null
   bedStateReason: string | null
@@ -70,6 +72,8 @@ export interface LiveFilamentSlot {
   name: string | null
   loaded: boolean
   active: boolean
+  /** The spool feeding the nozzle, also while idle */
+  inNozzle: boolean
   remainingPercent: number | null
 }
 
@@ -78,6 +82,8 @@ export interface LivePrinter {
   name: string
   printerType: number
   enabled: boolean
+  /** Kept for single-colour prints: show only the spool in the nozzle */
+  singleColour: boolean
   online: boolean
   error: string | null
   state: LiveState
@@ -109,7 +115,10 @@ export class FarmService extends BaseService {
     return await this.get<FarmPrinterStatus[]>('/api/v2/farm/printers')
   }
 
-  static async updatePrinter(printerId: number, settings: { autoDispatch?: boolean; printerModel?: string | null }) {
+  static async updatePrinter(
+    printerId: number,
+    settings: { autoDispatch?: boolean; singleColour?: boolean; printerModel?: string | null }
+  ) {
     return await this.put(`/api/v2/farm/printers/${printerId}`, settings)
   }
 

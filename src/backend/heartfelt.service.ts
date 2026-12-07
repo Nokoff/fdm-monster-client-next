@@ -233,7 +233,14 @@ export class HeartfeltService extends BaseService {
     URL.revokeObjectURL(url)
   }
 
-  /** Keyed by printer id: the best units to print next on each free or finished printer */
+  /** Object URL of the model picture in the unit's print file; the caller revokes it */
+  static async thumbnailUrl(ref: string) {
+    const response = await this.getDownload<ArrayBuffer>(`${base}/units/${encodeURIComponent(ref)}/thumbnail`)
+    const type = String(response.headers['content-type'] ?? 'image/png')
+    return URL.createObjectURL(new Blob([response.data], { type }))
+  }
+
+  /** Keyed by printer id: the best units to print next on each online printer, busy or not */
   static async nextPrints() {
     return await this.get<Record<number, NextPrintSuggestion[]>>(`${base}/next-prints`)
   }

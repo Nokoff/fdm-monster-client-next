@@ -108,6 +108,17 @@
               @update:model-value="(v) => updatePrinter(printer, { autoDispatch: !!v })"
             />
 
+            <v-switch
+              :model-value="printer.singleColour"
+              color="primary"
+              label="Single colour only"
+              density="compact"
+              hide-details="auto"
+              hint="Never offered multi-colour prints, even with an AMS fitted"
+              persistent-hint
+              @update:model-value="(v) => updatePrinter(printer, { singleColour: !!v })"
+            />
+
             <v-combobox
               :model-value="printer.printerModel ?? ''"
               :items="modelSuggestions"
@@ -357,7 +368,10 @@ async function setBedClear(printer: FarmPrinterStatus, clear: boolean) {
   }
 }
 
-async function updatePrinter(printer: FarmPrinterStatus, settings: { autoDispatch?: boolean; printerModel?: string | null }) {
+async function updatePrinter(
+  printer: FarmPrinterStatus,
+  settings: { autoDispatch?: boolean; singleColour?: boolean; printerModel?: string | null }
+) {
   await FarmService.updatePrinter(printer.printerId, settings)
   await load()
 }

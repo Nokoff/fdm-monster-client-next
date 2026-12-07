@@ -87,14 +87,31 @@
             :key="i.key"
             type="button"
             class="issue-pill"
+            :class="{ 'issue-pill-next': i.next }"
             :title="i.detail ?? ''"
             @click="i.printerId !== null && scrollToPrinter(i.printerId)"
           >
-            <span class="font-weight-bold">{{ i.name }}</span> · {{ i.reason }}
-            <span
-              v-if="i.hint"
-              class="issue-hint"
-            > → {{ i.hint }}</span>
+            <span>
+              <span class="font-weight-bold">{{ i.name }}</span> · {{ i.reason }}
+              <span
+                v-if="i.next"
+                class="issue-hint"
+              > → Print next: {{ suggestionLabel(i.next) }} ({{ swapText(i.next) }}<span
+                v-for="m in i.next.missing"
+                :key="m.color"
+                class="swap-colour"
+                :title="m.paletteName ?? m.color"
+              ><span
+                class="swatch swatch-missing"
+                :style="{ background: m.color }"
+              /></span>){{ i.next.needsSlicing ? ', needs slicing' : '' }}</span>
+            </span>
+            <img
+              v-if="i.next && unitImages[i.next.ref]"
+              :src="unitImages[i.next.ref]"
+              alt=""
+              class="next-image"
+            />
           </button>
         </div>
       </div>
@@ -110,7 +127,7 @@
         rounded="lg"
         :id="`live-printer-${p.printerId}`"
         class="live-card"
-        :class="[`state-${p.state}`, { 'needs-attention': problemFor(p) }]"
+        :class="[`state-${p.state}`, { 'is-waiting': isWaiting(p), 'needs-attention': problemFor(p) && !isWaiting(p) }]"
       >
         <!-- Header -->
         <div class="d-flex align-center px-3 py-2 ga-2 card-header">
@@ -257,8 +274,12 @@
         <!-- Filament (left) + temperatures (right) -->
         <div class="card-footer">
           <div class="d-flex flex-wrap align-center ga-1 slots">
+            <span
+              v-if="p.singleColour && !shownSlots(p).length"
+              class="text-caption text-medium-emphasis"
+            >Single colour · no spool in the nozzle</span>
             <div
-              v-for="f in p.filaments"
+              v-for="f in shownSlots(p)"
               :key="f.label"
               class="slot"
               :class="{ 'slot-active': f.active, 'slot-empty': !f.loaded }"
@@ -296,52 +317,62 @@
         >
           <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">Print next</div>
           <div
-            v-for="s in suggestionsFor(p).slice(0, 2)"
+            v-for="s in suggestionsFor(p)"
             :key="s.ref"
             class="next-print text-caption"
           >
-            <v-icon
-              size="x-small"
-              :color="s.missing.length ? 'warning' : 'success'"
-            >{{ s.missing.length ? 'swap_horiz' : 'check_circle' }}</v-icon>
-            <span class="font-weight-bold">{{ suggestionLabel(s) }}</span>
-            <v-chip
-              v-if="s.needsSlicing"
-              size="x-small"
-              color="amber"
-              variant="flat"
-              class="ml-1 font-weight-bold"
-              title="Unsliced project: slice it for this printer before printing"
-            >Needs slicing</v-chip>
-            · {{ swapText(s) }}
-            <span v-if="s.shipBy"> · ship by {{ s.shipBy }}</span>
-            <span
-              v-for="m in s.missing"
-              :key="m.color"
-              class="swatch swatch-missing"
-              :style="{ background: m.color }"
-              :title="m.paletteName ?? m.color"
+            <div class="next-print-body">
+              <v-icon
+                size="x-small"
+                :color="s.missing.length ? 'warning' : 'success'"
+              >{{ s.missing.length ? 'swap_horiz' : 'check_circle' }}</v-icon>
+              <span class="font-weight-bold">{{ suggestionLabel(s) }}</span>
+              <v-chip
+                v-if="s.needsSlicing"
+                size="x-small"
+                color="amber"
+                variant="flat"
+                class="ml-1 font-weight-bold"
+                title="Unsliced project: slice it for this printer before printing"
+              >Needs slicing</v-chip>
+              · {{ swapText(s) }}
+              <span
+                v-for="m in s.missing"
+                :key="m.color"
+                class="swap-colour"
+                :title="m.paletteName ?? m.color"
+              ><span
+                class="swatch swatch-missing"
+                :style="{ background: m.color }"
+              /></span>
+              <span v-if="s.shipBy"> · ship by {{ s.shipBy }}</span>
+              <span class="next-print-actions">
+                <v-btn
+                  v-if="s.operationsUrl"
+                  :href="s.operationsUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="x-small"
+                  variant="tonal"
+                  prepend-icon="open_in_new"
+                  title="Open this unit on the Heartfelt Creations website (needs a website sign-in)"
+                >Website</v-btn>
+                <v-btn
+                  size="x-small"
+                  variant="tonal"
+                  prepend-icon="download"
+                  :loading="downloading === s.ref"
+                  title="Download the 3MF print file"
+                  @click="downloadFile(s)"
+                >3MF</v-btn>
+              </span>
+            </div>
+            <img
+              v-if="unitImages[s.ref]"
+              :src="unitImages[s.ref]"
+              :alt="s.itemName ?? s.ref"
+              class="next-image"
             />
-            <span class="next-print-actions">
-              <v-btn
-                v-if="s.operationsUrl"
-                :href="s.operationsUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                size="x-small"
-                variant="tonal"
-                prepend-icon="open_in_new"
-                title="Open this unit on the Heartfelt Creations website (needs a website sign-in)"
-              >Website</v-btn>
-              <v-btn
-                size="x-small"
-                variant="tonal"
-                prepend-icon="download"
-                :loading="downloading === s.ref"
-                title="Download the 3MF print file"
-                @click="downloadFile(s)"
-              >3MF</v-btn>
-            </span>
           </div>
         </div>
         <div
@@ -391,24 +422,43 @@ const resolvedCameras = new Set<number>()
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let clockTimer: ReturnType<typeof setInterval> | undefined
 
-/** What to print next on each free printer, by colours already loaded. Refreshed at most every 20 s. */
+/** What to print next on each printer, by colours already loaded. Refreshed at most every 20 s. */
 const nextPrints = ref<Record<number, NextPrintSuggestion[]>>({})
 let nextPrintsAt = 0
+const NEXT_PRINT_STATES: LiveState[] = ['printing', 'paused', 'complete', 'idle']
 
 async function loadNextPrints() {
-  const wantsOne = printers.value.some((p) => p.enabled && p.online && (p.state === 'complete' || p.state === 'idle'))
+  const wantsOne = printers.value.some((p) => p.enabled && p.online && NEXT_PRINT_STATES.includes(p.state))
   if (!wantsOne || Date.now() - nextPrintsAt < 20_000) return
   nextPrintsAt = Date.now()
   try {
     nextPrints.value = await HeartfeltService.nextPrints()
+    loadUnitImages()
   } catch {
     // website integration not configured or unreachable: no suggestions
     nextPrints.value = {}
   }
 }
 
+/** Model pictures for the suggestions, by unit reference; '' while loading or when the file has none */
+const unitImages = reactive<Record<string, string>>({})
+
+function loadUnitImages() {
+  // Only the suggestion a card shows
+  for (const s of Object.values(nextPrints.value).flatMap((list) => list.slice(0, 1))) {
+    if (s.ref in unitImages) continue
+    unitImages[s.ref] = ''
+    HeartfeltService.thumbnailUrl(s.ref)
+      .then((url) => (unitImages[s.ref] = url))
+      .catch(() => {
+        // no picture in this file
+      })
+  }
+}
+
+/** At most one: the single best unit to print next on this printer */
 function suggestionsFor(p: LivePrinter) {
-  return p.state === 'complete' || p.state === 'idle' ? (nextPrints.value[p.printerId] ?? []) : []
+  return NEXT_PRINT_STATES.includes(p.state) ? (nextPrints.value[p.printerId] ?? []).slice(0, 1) : []
 }
 
 const downloading = ref<string | null>(null)
@@ -427,10 +477,11 @@ function suggestionLabel(s: NextPrintSuggestion) {
   return `#${s.orderNumber} ${s.ref.replace(/^ORD-\d+-/, '#')}${s.itemName ? ` ${s.itemName}` : ''}`
 }
 
+/** The colours to swap in follow this text as round swatches */
 function swapText(s: NextPrintSuggestion) {
   if (!s.neededColours) return 'No colour info'
   const base = `${s.matchedColours}/${s.neededColours} colours loaded`
-  return s.missing.length ? `${base}, swap ${s.missing.map((m) => m.paletteName ?? m.color).join(', ')}` : `${base}, no swaps`
+  return s.missing.length ? `${base}, swap` : `${base}, no swaps`
 }
 
 const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
@@ -460,14 +511,21 @@ function problemFor(p: LivePrinter): string | null {
   return null
 }
 
+/** Standing still but not broken: highlighted yellow. An idle printer with a real problem stays red. */
+function isWaiting(p: LivePrinter): boolean {
+  if (!p.enabled || !p.online) return false
+  if (p.state === 'paused') return true
+  return (p.state === 'idle' || p.state === 'cancelled') && !problemFor(p)
+}
+
 interface FarmIssue {
   key: string
   printerId: number | null
   name: string
   reason: string
   detail?: string
-  /** What to do about it, e.g. the best next print for a finished printer */
-  hint?: string
+  /** What to do about it: the best next print for a finished printer */
+  next?: NextPrintSuggestion
 }
 
 const farmStatus = computed(() => {
@@ -478,16 +536,13 @@ const farmStatus = computed(() => {
   for (const p of printers.value) {
     const reason = problemFor(p)
     if (!reason) continue
-    const best = p.state === 'complete' ? suggestionsFor(p)[0] : undefined
     issues.push({
       key: `p${p.printerId}`,
       printerId: p.printerId,
       name: p.name,
       reason,
       detail: reason,
-      hint: best
-        ? `Print next: ${suggestionLabel(best)} (${swapText(best)})${best.needsSlicing ? ', needs slicing' : ''}`
-        : undefined
+      next: p.state === 'complete' ? suggestionsFor(p)[0] : undefined
     })
   }
   const active = printers.value.filter((p) => p.enabled)
@@ -575,6 +630,11 @@ function orderTitle(o: FileOrderMatch) {
 
 function cleanFileName(name: string) {
   return name.split('/').pop()!.replace(/\.(gcode\.3mf|3mf|gcode|bgcode)$/i, '')
+}
+
+/** A single-colour printer shows only the spool feeding the nozzle, not every AMS tray */
+function shownSlots(p: LivePrinter) {
+  return p.singleColour ? p.filaments.filter((f) => f.inNozzle) : p.filaments
 }
 
 function slotTitle(f: LiveFilamentSlot) {
@@ -672,6 +732,7 @@ onUnmounted(() => {
   clearInterval(clockTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
+  Object.values(unitImages).forEach((u) => u && URL.revokeObjectURL(u))
   localStorage.setItem('live.columns', String(columns.value))
 })
 </script>
@@ -698,10 +759,6 @@ onUnmounted(() => {
 
 .state-printing {
   border-color: rgba(var(--v-theme-success), 0.6);
-}
-
-.state-paused {
-  border-color: rgba(var(--v-theme-warning), 0.8);
 }
 
 .state-error {
@@ -769,6 +826,22 @@ onUnmounted(() => {
   padding: 4px 14px;
   font-size: 0.95rem;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+/* With a model picture on the right a full pill shape would clip into it */
+.issue-pill-next {
+  border-radius: 14px;
+  padding-right: 6px;
+}
+
+.issue-pill .swatch-missing {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  width: 16px;
+  height: 16px;
 }
 
 .issue-pill:hover {
@@ -811,6 +884,30 @@ onUnmounted(() => {
   color: #fff;
 }
 
+/* Yellow for idle and paused printers */
+.live-card.is-waiting {
+  border: 4px solid #fdd835;
+  box-shadow: 0 0 22px 4px rgba(253, 216, 53, 0.45);
+}
+
+.live-card.is-waiting .card-header {
+  background: #fdd835;
+  color: #000;
+}
+
+.live-card.is-waiting .card-header .order-number {
+  color: #000;
+}
+
+.live-card.is-waiting .card-header .v-chip {
+  background: #000 !important;
+  color: #fdd835 !important;
+}
+
+.live-card.is-waiting .card-header .state-dot {
+  background: #000;
+}
+
 .state-dot {
   width: 10px;
   height: 10px;
@@ -822,10 +919,6 @@ onUnmounted(() => {
 .state-printing .state-dot {
   background: rgb(var(--v-theme-success));
   animation: pulse 1.6s infinite;
-}
-
-.state-paused .state-dot {
-  background: rgb(var(--v-theme-warning));
 }
 
 .state-error .state-dot {
@@ -876,8 +969,8 @@ onUnmounted(() => {
 .size-S .order-line {
   opacity: 0.9;
 }
-.overlay {
-  padding: 16px 8px 4px;
+.size-S .overlay {
+  padding: 4px 8px;
 }
 
 .size-S .overlay .text-body-2 {
@@ -958,19 +1051,30 @@ onUnmounted(() => {
 
 .job-control {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  bottom: 8px;
+  right: 8px;
   z-index: 1;
+}
+
+/* Narrow enough to sit beside the job overlay on short camera strips */
+.size-S .job-control {
+  right: 4px;
+  bottom: 4px;
+  padding: 0 6px;
+  font-size: 0.65rem;
 }
 
 .overlay {
   position: absolute;
+  top: 0;
   left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 28px 12px 8px;
+  /* Stops short of the model preview badge in the top right corner */
+  max-width: calc(100% - 80px);
+  min-width: min(260px, calc(100% - 80px));
+  padding: 8px 12px;
   color: #fff;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+  background: rgba(0, 0, 0, 0.65);
+  border-radius: 0 0 8px 0;
 }
 
 .slot {
@@ -1014,6 +1118,31 @@ onUnmounted(() => {
 
 .next-print {
   line-height: 1.5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.next-print + .next-print {
+  margin-top: 4px;
+}
+
+.next-print-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.next-image {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.swap-colour {
+  white-space: nowrap;
 }
 
 .unit-warning {
