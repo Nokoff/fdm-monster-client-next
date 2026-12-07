@@ -4,7 +4,7 @@
     class="live-root"
     :class="[`size-${size}`, { 'live-fullscreen': isFullscreen }]"
   >
-    <div class="d-flex align-center flex-wrap ga-2 px-4 pt-3 pb-2">
+    <div class="live-toolbar d-flex align-center flex-wrap ga-2 px-4 pt-3 pb-2">
       <div class="text-h6 font-weight-bold">Live</div>
       <v-chip
         v-for="c in counts"
@@ -19,7 +19,7 @@
       <span class="text-caption text-medium-emphasis mr-2">
         {{ clock }}<span v-if="lastError"> · <span class="text-error">{{ lastError }}</span></span>
       </span>
-      <span class="text-caption text-medium-emphasis">Size</span>
+      <span class="text-caption text-medium-emphasis d-none d-sm-inline">Size</span>
       <v-btn-toggle
         v-model="size"
         density="compact"
@@ -35,8 +35,13 @@
           :title="s.title"
         >{{ s.value }}</v-btn>
       </v-btn-toggle>
-      <span class="text-caption text-medium-emphasis ml-1">Columns</span>
+      <!-- Phones always show one column -->
+      <span
+        v-if="!xs"
+        class="text-caption text-medium-emphasis ml-1"
+      >Columns</span>
       <v-btn-toggle
+        v-if="!xs"
         v-model="columns"
         density="compact"
         variant="outlined"
@@ -51,6 +56,7 @@
         >{{ n }}</v-btn>
       </v-btn-toggle>
       <v-btn
+        v-if="!xs"
         :icon="isFullscreen ? 'fullscreen_exit' : 'fullscreen'"
         variant="tonal"
         size="small"
@@ -69,7 +75,7 @@
     >
       <v-icon
         class="farm-status-icon"
-        size="56"
+        :size="xs ? 32 : 56"
       >{{ farmStatus.ok ? 'check_circle' : 'warning' }}</v-icon>
       <div class="flex-grow-1" style="min-width: 0">
         <div class="farm-status-label">Overall Farm Status</div>
@@ -119,7 +125,7 @@
 
     <div
       class="live-grid px-4 pb-4"
-      :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
+      :style="{ gridTemplateColumns: `repeat(${xs ? 1 : columns}, minmax(0, 1fr))` }"
     >
       <v-card
         v-for="p in printers"
@@ -154,6 +160,8 @@
 
         <!-- Camera / thumbnail -->
         <div class="media">
+          <!-- The picture; on phones the job details sit below it instead of over it -->
+          <div class="media-view">
           <img
             v-if="cameraSrc(p) && !cameraFailed[p.printerId]"
             :src="cameraSrc(p)"
@@ -206,6 +214,7 @@
           >
             {{ p.state === 'paused' ? 'Resume' : 'Pause' }}
           </v-btn>
+          </div>
 
           <!-- Job overlay -->
           <div
@@ -393,12 +402,15 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useDisplay } from 'vuetify'
 import { FarmService, LiveFilamentSlot, LivePrinter, LiveState } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type FileOrderMatch, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 
 const rootRef = ref<HTMLElement>()
+/** Phone width: one column, job details under the camera, compact banner */
+const { xs } = useDisplay()
 const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
 const lastError = ref<string | null>(null)
@@ -937,6 +949,11 @@ onUnmounted(() => {
   background: #000;
 }
 
+.media-view {
+  position: absolute;
+  inset: 0;
+}
+
 .media-img {
   width: 100%;
   height: 100%;
@@ -1183,5 +1200,108 @@ onUnmounted(() => {
 
 .issue-hint {
   font-weight: 700;
+}
+
+/* Phones */
+@media (max-width: 599.98px) {
+  .live-toolbar {
+    padding: 8px 8px 6px !important;
+  }
+
+  .farm-status,
+  .size-S .farm-status {
+    margin: 0 8px 12px !important;
+    padding: 12px 14px;
+    gap: 12px;
+    align-items: flex-start;
+  }
+
+  .farm-status-label {
+    font-size: 0.7rem;
+  }
+
+  .farm-status-title,
+  .size-S .farm-status-title {
+    font-size: 1.2rem;
+  }
+
+  .farm-status-sub {
+    font-size: 0.9rem;
+  }
+
+  .issue-pill {
+    width: 100%;
+    font-size: 0.85rem;
+    padding: 6px 10px;
+    border-radius: 12px;
+    justify-content: space-between;
+  }
+
+  .issue-pill .next-image {
+    width: 44px;
+    height: 44px;
+  }
+
+  .live-grid {
+    padding: 0 8px 12px !important;
+    gap: 12px;
+  }
+
+  /* The picture keeps its strip shape; the job details drop below it so they don't cover the camera */
+  .media {
+    aspect-ratio: auto !important;
+  }
+
+  .media-view {
+    position: relative;
+    aspect-ratio: 16 / 9;
+  }
+
+  .size-M .media-view {
+    aspect-ratio: 2 / 1;
+  }
+
+  .size-S .media-view {
+    aspect-ratio: 3 / 1;
+  }
+
+  .overlay {
+    position: static;
+    max-width: none;
+    min-width: 0;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.85);
+  }
+
+  .overlay .text-truncate {
+    white-space: normal;
+  }
+
+  .thumb-badge {
+    width: 48px;
+    height: 48px;
+  }
+
+  .media-thumb {
+    padding: 12px;
+  }
+
+  .card-footer {
+    flex-wrap: wrap;
+  }
+
+  .next-image {
+    width: 44px;
+    height: 44px;
+  }
+
+  .next-print {
+    align-items: flex-start;
+  }
+
+  .next-print-actions {
+    display: flex;
+    margin: 4px 0 0;
+  }
 }
 </style>

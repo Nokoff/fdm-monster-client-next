@@ -1,5 +1,39 @@
 <template>
+  <!-- Phones: a slide-out menu opened from the top bar, so the rail does not eat the narrow screen -->
   <v-navigation-drawer
+    v-if="xs"
+    v-model="navDrawerOpen"
+    temporary
+  >
+    <div class="d-flex align-center logo-container px-4 ga-3">
+      <v-img
+        alt="FDM Monster Logo"
+        :src="imgLogo"
+        class="logo-image flex-grow-0"
+      />
+      <span class="text-h6 text-uppercase"><span class="font-weight-light">FDM </span><strong>Monster</strong></span>
+    </div>
+
+    <v-divider />
+
+    <v-list
+      density="compact"
+      nav
+    >
+      <v-list-item
+        v-for="([icon, title, path], i) in items"
+        :key="i"
+        :to="path"
+        :prepend-icon="icon"
+        :title="title"
+        router-link
+        @click="navDrawerOpen = false"
+      />
+    </v-list>
+  </v-navigation-drawer>
+
+  <v-navigation-drawer
+    v-else
     permanent
     rail
   >
@@ -39,7 +73,11 @@
 </template>
 
 <script lang="ts" setup>
+import { useDisplay } from 'vuetify'
 import imgLogo from '@/assets/logo.png'
+import { navDrawerOpen } from '@/shared/nav-drawer'
+
+const { xs } = useDisplay()
 
 const items = [
   ['mdi:mdi-monitor-dashboard', 'Live', '/live'],

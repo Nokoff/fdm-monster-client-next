@@ -1,5 +1,11 @@
 <template>
   <v-app-bar :color="badge.palette.value ?? undefined" elevation="0">
+    <v-app-bar-nav-icon
+      v-if="xs"
+      aria-label="Menu"
+      @click="navDrawerOpen = !navDrawerOpen"
+    />
+
     <div class="d-none d-xl-flex align-center flex-shrink-0 text-h6 text-uppercase pl-4">
       <span class="font-weight-light">FDM&nbsp;</span>
       <strong>Monster</strong>
@@ -111,6 +117,10 @@ import { routeToLogin } from '@/router/utils'
 import { isDevEnv, isProdEnv } from '@/shared/app.constants'
 import { socketState } from "@/shared/socketio.service";
 import { useDevInstanceBadge } from '@/shared/dev-instance-badge.composable'
+import { useDisplay } from 'vuetify'
+import { navDrawerOpen } from '@/shared/nav-drawer'
+
+const { xs } = useDisplay()
 
 const profileStore = useProfileStore()
 const authStore = useAuthStore()
@@ -219,5 +229,31 @@ async function logout() {
 
 :deep(.v-toolbar__content) {
   flex-wrap: nowrap !important;
+}
+
+/* Phones: icon-only buttons narrow enough that all of them fit beside the menu button */
+@media (max-width: 599.98px) {
+  :deep(.v-toolbar__content .v-btn:not(.v-app-bar-nav-icon)) {
+    min-width: 40px;
+    padding: 0 8px;
+    margin-left: 0 !important;
+    margin-right: 4px !important;
+  }
+
+  .page-title-divider {
+    display: none;
+  }
+
+  .v-chip {
+    flex-shrink: 1 !important;
+    min-width: 0;
+    margin: 0 4px !important;
+  }
+
+  .v-chip :deep(.v-chip__content) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 </style>
