@@ -91,6 +91,10 @@
             @click="i.printerId !== null && scrollToPrinter(i.printerId)"
           >
             <span class="font-weight-bold">{{ i.name }}</span> · {{ i.reason }}
+            <span
+              v-if="i.hint"
+              class="issue-hint"
+            > → {{ i.hint }}</span>
           </button>
         </div>
       </div>
@@ -242,6 +246,52 @@
           </div>
         </div>
         <div
+          v-if="suggestionsFor(p).length"
+          class="next-prints px-3 py-2"
+        >
+          <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis">Print next</div>
+          <div
+            v-for="s in suggestionsFor(p).slice(0, 2)"
+            :key="s.ref"
+            class="next-print text-caption"
+          >
+            <v-icon
+              size="x-small"
+              :color="s.missing.length ? 'warning' : 'success'"
+            >{{ s.missing.length ? 'swap_horiz' : 'check_circle' }}</v-icon>
+            <span class="font-weight-bold">{{ suggestionLabel(s) }}</span>
+            · {{ swapText(s) }}
+            <span v-if="s.shipBy"> · ship by {{ s.shipBy }}</span>
+            <span
+              v-for="m in s.missing"
+              :key="m.color"
+              class="swatch swatch-missing"
+              :style="{ background: m.color }"
+              :title="m.paletteName ?? m.color"
+            />
+            <span class="next-print-actions">
+              <v-btn
+                v-if="s.operationsUrl"
+                :href="s.operationsUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                size="x-small"
+                variant="tonal"
+                prepend-icon="open_in_new"
+                title="Open this unit on the Heartfelt Creations website (needs a website sign-in)"
+              >Website</v-btn>
+              <v-btn
+                size="x-small"
+                variant="tonal"
+                prepend-icon="download"
+                :loading="downloading === s.ref"
+                title="Download the 3MF print file"
+                @click="downloadFile(s)"
+              >3MF</v-btn>
+            </span>
+          </div>
+        </div>
+        <div
           v-if="p.stateText"
           class="text-caption text-warning px-3 pb-2"
         >{{ p.stateText }}</div>
@@ -261,7 +311,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { FarmService, LiveFilamentSlot, LivePrinter, LiveState } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
-import type { FileOrderMatch } from '@/backend/heartfelt.service'
+import { HeartfeltService, type FileOrderMatch, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 
 const rootRef = ref<HTMLElement>()
 const printers = ref<LivePrinter[]>([])
@@ -287,6 +337,48 @@ const resolvedCameras = new Set<number>()
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let clockTimer: ReturnType<typeof setInterval> | undefined
 
+/** What to print next on each free printer, by colours already loaded. Refreshed at most every 20 s. */
+const nextPrints = ref<Record<number, NextPrintSuggestion[]>>({})
+let nextPrintsAt = 0
+
+async function loadNextPrints() {
+  const wantsOne = printers.value.some((p) => p.enabled && p.online && (p.state === 'complete' || p.state === 'idle'))
+  if (!wantsOne || Date.now() - nextPrintsAt < 20_000) return
+  nextPrintsAt = Date.now()
+  try {
+    nextPrints.value = await HeartfeltService.nextPrints()
+  } catch {
+    // website integration not configured or unreachable: no suggestions
+    nextPrints.value = {}
+  }
+}
+
+function suggestionsFor(p: LivePrinter) {
+  return p.state === 'complete' || p.state === 'idle' ? (nextPrints.value[p.printerId] ?? []) : []
+}
+
+const downloading = ref<string | null>(null)
+async function downloadFile(s: NextPrintSuggestion) {
+  downloading.value = s.ref
+  try {
+    await HeartfeltService.downloadFile(s.ref)
+  } catch {
+    lastError.value = `Could not download the 3MF for ${s.ref}`
+  } finally {
+    downloading.value = null
+  }
+}
+
+function suggestionLabel(s: NextPrintSuggestion) {
+  return `#${s.orderNumber} ${s.ref.replace(/^ORD-\d+-/, '#')}${s.itemName ? ` ${s.itemName}` : ''}`
+}
+
+function swapText(s: NextPrintSuggestion) {
+  if (!s.neededColours) return 'No colour info'
+  const base = `${s.matchedColours}/${s.neededColours} colours loaded`
+  return s.missing.length ? `${base}, swap ${s.missing.map((m) => m.paletteName ?? m.color).join(', ')}` : `${base}, no swaps`
+}
+
 const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
 
 const counts = computed(() => {
@@ -306,6 +398,8 @@ function problemFor(p: LivePrinter): string | null {
   if (p.state === 'paused') return p.stateText ? `Paused: ${p.stateText}` : 'Paused'
   if (p.state === 'offline' || !p.online) return p.error || 'Offline'
   if (p.state === 'unknown') return 'Status unknown'
+  // The farm should keep printing: a finished print is waiting on someone to clear the bed and start the next one
+  if (p.state === 'complete') return 'Finished: clear the bed and start the next print'
   return null
 }
 
@@ -315,6 +409,8 @@ interface FarmIssue {
   name: string
   reason: string
   detail?: string
+  /** What to do about it, e.g. the best next print for a finished printer */
+  hint?: string
 }
 
 const farmStatus = computed(() => {
@@ -324,11 +420,19 @@ const farmStatus = computed(() => {
   }
   for (const p of printers.value) {
     const reason = problemFor(p)
-    if (reason) issues.push({ key: `p${p.printerId}`, printerId: p.printerId, name: p.name, reason, detail: reason })
+    if (!reason) continue
+    const best = p.state === 'complete' ? suggestionsFor(p)[0] : undefined
+    issues.push({
+      key: `p${p.printerId}`,
+      printerId: p.printerId,
+      name: p.name,
+      reason,
+      detail: reason,
+      hint: best ? `Print next: ${suggestionLabel(best)} (${swapText(best)})` : undefined
+    })
   }
   const active = printers.value.filter((p) => p.enabled)
   const printing = active.filter((p) => p.state === 'printing').length
-  const finished = active.filter((p) => p.state === 'complete').length
   const ok = issues.length === 0
   const n = issues.filter((i) => i.printerId !== null).length
   return {
@@ -341,8 +445,7 @@ const farmStatus = computed(() => {
         : 'Attention needed',
     subtitle: [
       `${active.length} printer${active.length === 1 ? '' : 's'} online`,
-      printing ? `${printing} printing` : null,
-      finished ? `${finished} finished, ready to clear` : null
+      printing ? `${printing} printing` : null
     ]
       .filter(Boolean)
       .join(' · ')
@@ -449,6 +552,7 @@ async function poll() {
       }
       void updateThumbnail(p)
     }
+    void loadNextPrints()
   } catch (e: any) {
     lastError.value = 'Server not reachable'
   } finally {
@@ -590,8 +694,30 @@ onUnmounted(() => {
 }
 
 .live-card.needs-attention {
-  border-color: rgb(var(--v-theme-error));
-  box-shadow: 0 0 0 3px rgba(var(--v-theme-error), 0.35);
+  border: 4px solid #d32f2f;
+  box-shadow:
+    0 0 0 2px rgba(211, 47, 47, 0.5),
+    0 0 22px 4px rgba(211, 47, 47, 0.55);
+}
+
+/* Solid red header bar so a printer that needs someone stands out from across the room */
+.live-card.needs-attention .card-header {
+  background: #d32f2f;
+  color: #fff;
+}
+
+.live-card.needs-attention .card-header .text-subtitle-1 {
+  font-size: 1.15rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.live-card.needs-attention .card-header .state-dot {
+  background: #fff;
+}
+
+.live-card.needs-attention .card-header .order-number {
+  color: #fff;
 }
 
 .state-dot {
@@ -775,5 +901,31 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.swatch-missing {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.next-prints {
+  border-top: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.next-print {
+  line-height: 1.5;
+}
+
+.next-print-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.issue-hint {
+  font-weight: 700;
 }
 </style>

@@ -1,4 +1,5 @@
 import { BaseService } from './base.service'
+import { getBaseUri, getHttpClient } from '@/shared/http-client'
 
 export type HeartfeltFileState =
   | 'none'
@@ -49,6 +50,8 @@ export interface HeartfeltUnit {
   printerId: number | null
   printedFileName: string | null
   printedAt: string | null
+  /** The unit's page in the website's Operations area (needs a staff sign-in there) */
+  operationsUrl: string | null
   websiteStatus: HeartfeltWebsiteStatus | null
 }
 
@@ -109,6 +112,19 @@ export interface PrinterSuggestion {
   score: number
 }
 
+/** A website unit worth printing next on a free printer, ranked by colours already loaded */
+export interface NextPrintSuggestion {
+  ref: string
+  orderNumber: string
+  customerName: string
+  itemName: string | null
+  shipBy: string | null
+  operationsUrl: string | null
+  matchedColours: number
+  neededColours: number
+  missing: { color: string; type: string | null; paletteName: string | null }[]
+}
+
 /** Website order and units a printer's current file belongs to */
 export interface FileOrderMatch {
   orderId: string
@@ -144,6 +160,28 @@ export class HeartfeltService extends BaseService {
 
   static async setPrintStatus(ref: string, printStatus: 'printed' | 'failed' | null) {
     return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/print-status`, { printStatus })
+  }
+
+  /** Downloads the unit's 3MF with the user's auth header and saves it via a temporary link */
+  static async downloadFile(ref: string) {
+    const http = await getHttpClient(true)
+    const res = await http.get(`${base}/units/${encodeURIComponent(ref)}/file`, {
+      responseType: 'blob',
+      baseURL: await getBaseUri()
+    })
+    const disposition = String(res.headers?.['content-disposition'] ?? '')
+    const name = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? `${ref}.3mf`
+    const url = URL.createObjectURL(res.data as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  /** Keyed by printer id: the best units to print next on each free or finished printer */
+  static async nextPrints() {
+    return await this.get<Record<number, NextPrintSuggestion[]>>(`${base}/next-prints`)
   }
 
   static async suggestions(ref: string) {
