@@ -169,6 +169,8 @@ export interface FileOrderMatch {
   customerName: string
   shipBy: string | null
   matchedBy: 'ref' | 'label' | 'order'
+  /** Whether the printer is on a figurine or on a base; null when the file name does not tell */
+  part: 'figurine' | 'base' | null
   units: {
     ref: string
     itemName: string | null

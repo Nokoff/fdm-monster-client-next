@@ -234,6 +234,7 @@
               class="order-line text-caption text-truncate"
               :title="orderTitle(p.order)"
             >
+              <strong v-if="p.order.part">{{ p.order.part === 'base' ? 'Base' : 'Figurine' }} · </strong>
               {{ p.order.customerName }}
               <span v-if="p.order.units.length"> ·
                 <template

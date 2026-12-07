@@ -592,7 +592,7 @@ const STAGES: Record<string, [string, string]> = {
   awaiting_print_approval: ['Print check', 'amber'],
   print_fix: ['Waiting for print fix', 'deep-orange'],
   ready_for_print: ['Ready for print', 'primary'],
-  printing: ['Printing', 'info'],
+  printing: ['Printing Figurine', 'info'],
   printing_base: ['Printing Base', 'indigo-lighten-2'],
   qa: ['QA', 'purple'],
   completed: ['Completed', 'success']
