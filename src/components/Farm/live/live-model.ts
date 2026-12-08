@@ -1,0 +1,346 @@
+import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
+import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
+
+/**
+ * Display logic for the Live page, kept apart from the components so the cards, the overview strip and the alert
+ * panel all agree on what a printer's status is and what needs someone.
+ */
+
+/** One status per printer, each with its own colour (see the --lv-* tokens in LiveView) */
+export type DisplayStatus =
+  | 'printing'
+  | 'heating'
+  | 'paused'
+  | 'complete'
+  | 'idle'
+  | 'cancelled'
+  | 'error'
+  | 'offline'
+  | 'disabled'
+  | 'unknown'
+
+export interface StatusStyle {
+  label: string
+  icon: string
+  /** Token name: green, blue, amber, teal, red, grey, muted */
+  tone: 'green' | 'blue' | 'amber' | 'teal' | 'red' | 'grey' | 'muted'
+}
+
+export const STATUS_STYLES: Record<DisplayStatus, StatusStyle> = {
+  printing: { label: 'Printing', icon: 'print', tone: 'green' },
+  heating: { label: 'Heating', icon: 'local_fire_department', tone: 'blue' },
+  paused: { label: 'Paused', icon: 'pause_circle', tone: 'amber' },
+  complete: { label: 'Finished', icon: 'task_alt', tone: 'teal' },
+  idle: { label: 'Idle', icon: 'radio_button_unchecked', tone: 'grey' },
+  cancelled: { label: 'Cancelled', icon: 'cancel', tone: 'grey' },
+  error: { label: 'Error', icon: 'error', tone: 'red' },
+  offline: { label: 'Offline', icon: 'cloud_off', tone: 'muted' },
+  disabled: { label: 'Disabled', icon: 'block', tone: 'muted' },
+  unknown: { label: 'Unknown', icon: 'help', tone: 'muted' }
+}
+
+export function isHeating(t: { current: number | null; target: number | null }) {
+  return !!t.target && t.current !== null && t.target - t.current > 5
+}
+
+export function displayStatus(p: LivePrinter): DisplayStatus {
+  if (!p.enabled) return 'disabled'
+  if (!p.online || p.state === 'offline') return 'offline'
+  if (p.state === 'printing') {
+    // Still warming up at the start of the job: the printer reports printing but nothing is laid down yet
+    const early = (p.progress ?? 0) < 1
+    if (early && p.temperatures.some(isHeating)) return 'heating'
+    return 'printing'
+  }
+  return p.state
+}
+
+/** Printer paused itself (runout, fault) or stopped with an error: shown as a band across the camera */
+export function pauseError(p: LivePrinter): { title: string; message: string } | null {
+  if (!p.online) return null
+  if (p.state === 'paused' && p.stateMessage) {
+    return {
+      title: p.printerState === 'error' ? 'Paused: printer error' : 'Paused by the printer',
+      message: p.stateMessage
+    }
+  }
+  if (p.state === 'error') return { title: 'Printer error', message: p.stateText || p.error || 'The printer reported an error' }
+  return null
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Alerts
+// ---------------------------------------------------------------------------------------------------------------
+
+/** critical: hardware fault / needs someone now (red); warning: workflow or operational (amber); info (blue) */
+export type AlertSeverity = 'critical' | 'warning' | 'info'
+export type AlertKind = 'hardware' | 'workflow' | 'operational' | 'info'
+
+export const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, warning: 1, info: 2 }
+
+export interface LiveAlert {
+  /** Stable while the same issue lasts: used for acknowledging and for "first seen" */
+  id: string
+  severity: AlertSeverity
+  kind: AlertKind
+  printerId: number | null
+  printerName: string
+  orderNumber: string | null
+  unit: string | null
+  title: string
+  detail: string | null
+  action: string
+  url: string | null
+}
+
+export function shortUnit(ref: string) {
+  return ref.replace(/^ORD-\d+-/, '#')
+}
+
+/** What needs someone on this printer, most serious first. Disabled printers raise nothing. */
+export function alertsFor(p: LivePrinter): LiveAlert[] {
+  if (!p.enabled) return []
+  const base = { printerId: p.printerId, printerName: p.name, orderNumber: p.order?.orderNumber ?? null }
+  const firstUrl = p.order?.units.find((u) => u.operationsUrl)?.operationsUrl ?? null
+  const out: LiveAlert[] = []
+
+  if (!p.online || p.state === 'offline') {
+    out.push({
+      ...base,
+      id: `${p.printerId}:offline`,
+      severity: 'warning',
+      kind: 'operational',
+      unit: null,
+      title: 'Offline',
+      detail: p.error,
+      action: 'Check the printer is powered on and on the network',
+      url: null
+    })
+    return out
+  }
+
+  if (p.state === 'error') {
+    out.push({
+      ...base,
+      id: `${p.printerId}:error:${p.stateText ?? p.error ?? ''}`,
+      severity: 'critical',
+      kind: 'hardware',
+      unit: null,
+      title: 'Printer error',
+      detail: p.stateText || p.error,
+      action: 'Clear the fault at the printer, then restart the print',
+      url: null
+    })
+  } else if (p.state === 'paused') {
+    if (p.stateMessage && p.printerState === 'error') {
+      out.push({
+        ...base,
+        id: `${p.printerId}:pause-error:${p.stateMessage}`,
+        severity: 'critical',
+        kind: 'hardware',
+        unit: null,
+        title: 'Paused by a printer error',
+        detail: p.stateMessage,
+        action: 'Fix the fault at the printer, then resume',
+        url: null
+      })
+    } else if (p.stateMessage) {
+      out.push({
+        ...base,
+        id: `${p.printerId}:pause-printer:${p.stateMessage}`,
+        severity: 'warning',
+        kind: 'operational',
+        unit: null,
+        title: 'Paused by the printer',
+        detail: p.stateMessage,
+        action: 'Sort it out at the printer (e.g. load filament), then resume',
+        url: null
+      })
+    } else {
+      out.push({
+        ...base,
+        id: `${p.printerId}:paused`,
+        severity: 'warning',
+        kind: 'operational',
+        unit: null,
+        title: 'Paused',
+        detail: p.stateText,
+        action: 'Resume when ready, or stop the print',
+        url: null
+      })
+    }
+  } else if (p.state === 'unknown') {
+    out.push({
+      ...base,
+      id: `${p.printerId}:unknown`,
+      severity: 'warning',
+      kind: 'operational',
+      unit: null,
+      title: 'Status unknown',
+      detail: p.stateText,
+      action: 'Check the printer connection',
+      url: null
+    })
+  }
+
+  // Website workflow warnings: never red, they are about the process, not the machine
+  for (const u of p.order?.units ?? []) {
+    for (const w of u.warnings ?? []) {
+      out.push({
+        ...base,
+        id: `${p.printerId}:${u.ref}:${w.code}`,
+        severity: w.level === 'info' ? 'info' : 'warning',
+        kind: w.level === 'info' ? 'info' : 'workflow',
+        unit: shortUnit(u.ref),
+        title: workflowTitle(w.code, w.message),
+        detail: w.message,
+        action: workflowAction(w.code),
+        url: u.operationsUrl ?? firstUrl
+      })
+    }
+  }
+
+  if (p.state === 'complete') {
+    out.push({
+      ...base,
+      id: `${p.printerId}:complete:${p.fileName ?? ''}`,
+      severity: 'info',
+      kind: 'info',
+      unit: null,
+      title: 'Finished',
+      detail: null,
+      action: 'Clear the bed and start the next print',
+      url: firstUrl
+    })
+  }
+
+  // Website level 'error' warnings sort ahead of other amber ones
+  const levelRank = (a: LiveAlert) =>
+    SEVERITY_RANK[a.severity] * 10 + (a.kind === 'hardware' ? 0 : a.kind === 'operational' ? 1 : 2)
+  return out.sort((a, b) => levelRank(a) - levelRank(b))
+}
+
+function workflowTitle(code: string, message: string) {
+  switch (code) {
+    case 'printed_early':
+      return 'Printed before Ready to Print'
+    case 'early_print':
+      return 'Started before Ready to Print'
+    case 'old_file_version':
+      return 'Old file version'
+    case 'website_stage_mismatch':
+      return 'Website stage mismatch'
+    case 'print_fix_while_printing':
+      return 'Sent back for a print fix while printing'
+    case 'printed_during_print_fix':
+      return 'Printed during a print fix'
+    default:
+      return message
+  }
+}
+
+function workflowAction(code: string) {
+  switch (code) {
+    case 'printed_early':
+    case 'early_print':
+      return 'Check the unit was approved before using this print'
+    case 'old_file_version':
+      return 'Check the print matches the latest file on the website'
+    case 'website_stage_mismatch':
+      return 'Check the unit stage on the website'
+    case 'print_fix_while_printing':
+    case 'printed_during_print_fix':
+      return 'Check the print fix on the website before using this print'
+    default:
+      return 'Review in Operations'
+  }
+}
+
+/** Worst severity among the alerts that are still showing (info does not count as attention) */
+export function worstSeverity(alerts: LiveAlert[]): AlertSeverity | null {
+  let worst: AlertSeverity | null = null
+  for (const a of alerts) if (worst === null || SEVERITY_RANK[a.severity] < SEVERITY_RANK[worst]) worst = a.severity
+  return worst
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Next print readiness (only what the website integration actually tells us)
+// ---------------------------------------------------------------------------------------------------------------
+
+export type Readiness = 'ready' | 'needs_slicing' | 'filament_changes' | 'colours_unknown'
+
+export interface ReadinessBadge {
+  key: Readiness
+  label: string
+  tone: StatusStyle['tone']
+  icon: string
+}
+
+export function readinessOf(s: NextPrintSuggestion): ReadinessBadge[] {
+  const out: ReadinessBadge[] = []
+  if (s.needsSlicing) out.push({ key: 'needs_slicing', label: 'Needs slicing', tone: 'amber', icon: 'layers' })
+  if (s.missing.length) {
+    out.push({
+      key: 'filament_changes',
+      label: `${s.missing.length} filament change${s.missing.length === 1 ? '' : 's'}`,
+      tone: 'amber',
+      icon: 'swap_horiz'
+    })
+  }
+  if (!s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
+  if (!out.length) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------------------------------------------
+
+export function duration(seconds: number) {
+  const s = Math.max(0, Math.round(seconds))
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  if (d) return `${d}d ${h}h`
+  if (h) return `${h}h ${m}m`
+  return `${m}m`
+}
+
+export function clockTime(ms: number) {
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+export function eta(now: number, remainingSeconds: number) {
+  const done = new Date(now + remainingSeconds * 1000)
+  const sameDay = done.toDateString() === new Date(now).toDateString()
+  const time = clockTime(done.getTime())
+  return sameDay ? time : `${done.toLocaleDateString([], { weekday: 'short' })} ${time}`
+}
+
+export function cleanFileName(name: string) {
+  return name
+    .split('/')
+    .pop()!
+    .replace(/\.(gcode\.3mf|3mf|gcode|bgcode)$/i, '')
+}
+
+/** A single-colour printer shows only the spool feeding the nozzle, not every AMS tray */
+export function shownSlots(p: LivePrinter): LiveFilamentSlot[] {
+  return p.singleColour ? p.filaments.filter((f) => f.inNozzle) : p.filaments
+}
+
+/** Bed and the nozzle in use; everything else goes in the tooltip */
+export function splitTemperatures(p: LivePrinter) {
+  const temps = p.temperatures
+  const bed = temps.find((t) => /bed/i.test(t.name)) ?? null
+  const nozzles = temps.filter((t) => /^nozzle$|^T\d+$/i.test(t.name))
+  const activeLabel = p.filaments.find((f) => f.active)?.label
+  const nozzle =
+    nozzles.find((t) => t.name === activeLabel) ?? nozzles.find((t) => (t.target ?? 0) > 0) ?? nozzles[0] ?? null
+  const rest = temps.filter((t) => t !== bed && t !== nozzle)
+  return { bed, nozzle, rest }
+}
+
+export function tempText(t: { name: string; current: number | null; target: number | null }) {
+  return `${t.name} ${t.current ?? '–'}°${t.target ? ` / ${t.target}°` : ''}`
+}

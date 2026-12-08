@@ -1,0 +1,1136 @@
+<template>
+  <article
+    class="lv-card"
+    :class="[
+      `tone-${style.tone}`,
+      `density-${density}`,
+      `layout-${layout}`,
+      { 'is-wall': wall, 'has-critical': worst === 'critical', 'has-warning': worst === 'warning' }
+    ]"
+    :aria-label="`${printer.name}: ${style.label}`"
+  >
+    <!-- Header: neutral, with a thin status accent on top -->
+    <header class="lv-head">
+      <span
+        class="lv-conn"
+        :class="printer.online ? 'is-online' : 'is-offline'"
+        :title="printer.online ? 'Connected' : 'Not connected'"
+        role="img"
+        :aria-label="printer.online ? 'Connected' : 'Not connected'"
+      />
+      <div class="lv-head-name">
+        <h3 class="lv-name">{{ printer.name }}</h3>
+        <span
+          v-if="typeName && density !== 'compact'"
+          class="lv-type"
+        >{{ typeName }}</span>
+      </div>
+      <a
+        v-if="printer.order && orderUrl"
+        :href="orderUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="lv-order"
+        :title="orderTitle"
+      >#{{ printer.order.orderNumber }}</a>
+      <span
+        v-else-if="printer.order"
+        class="lv-order"
+        :title="orderTitle"
+      >#{{ printer.order.orderNumber }}</span>
+      <LiveStatusBadge
+        :label="style.label"
+        :tone="style.tone"
+        :icon="style.icon"
+      />
+      <v-menu
+        v-if="!wall"
+        location="bottom end"
+      >
+        <template #activator="{ props: menu }">
+          <v-btn
+            v-bind="menu"
+            icon="more_vert"
+            size="x-small"
+            variant="text"
+            :aria-label="`More for ${printer.name}`"
+          />
+        </template>
+        <v-list density="compact">
+          <v-list-item
+            v-if="layout !== 'focus'"
+            prepend-icon="center_focus_strong"
+            title="Focus on this printer"
+            @click="emit('focus')"
+          />
+          <v-list-item
+            prepend-icon="open_in_full"
+            title="Enlarge camera"
+            :disabled="!hasCamera"
+            @click="emit('enlarge')"
+          />
+          <v-list-item
+            prepend-icon="refresh"
+            title="Reconnect camera"
+            :disabled="!printer.camera"
+            @click="emit('retry-camera')"
+          />
+          <v-list-item
+            prepend-icon="folder_open"
+            title="Printer files and controls"
+            :disabled="!canViewPrinter"
+            @click="emit('view-printer')"
+          />
+          <v-list-item
+            prepend-icon="open_in_new"
+            title="Open order on the website"
+            :disabled="!orderUrl"
+            :href="orderUrl ?? undefined"
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+        </v-list>
+      </v-menu>
+    </header>
+
+    <!-- Workflow / operational warning: one line, amber or blue, never over the camera -->
+    <div
+      v-if="headline"
+      class="lv-flag"
+      :class="`sev-${headline.severity}`"
+      :title="headline.detail ?? headline.title"
+    >
+      <v-icon
+        size="15"
+        aria-hidden="true"
+      >{{ headline.severity === 'info' ? 'info' : 'warning' }}</v-icon>
+      <span class="lv-flag-text">
+        <template v-if="headline.unit">{{ headline.unit }}: </template>{{ headline.title }}
+      </span>
+      <span
+        v-if="moreFlags"
+        class="lv-flag-more"
+      >+{{ moreFlags }}</span>
+    </div>
+
+    <!-- Camera: a clean picture, only a small status chip, enlarge and the error band -->
+    <div class="lv-media">
+      <img
+        v-if="cameraSrc && !cameraFailed"
+        :src="cameraSrc"
+        :alt="`${printer.name} camera`"
+        class="lv-media-img"
+        loading="lazy"
+        decoding="async"
+        @error="emit('camera-error')"
+      />
+      <img
+        v-else-if="thumbnail"
+        :src="thumbnail"
+        alt="Model preview"
+        class="lv-media-img lv-media-thumb"
+      />
+      <div
+        v-else
+        class="lv-media-empty"
+      >
+        <v-icon
+          size="36"
+          aria-hidden="true"
+        >{{ !printer.online ? 'cloud_off' : 'videocam_off' }}</v-icon>
+        <span>{{ !printer.online ? 'Printer offline' : cameraFailed ? 'Camera not responding' : 'No camera' }}</span>
+      </div>
+
+      <span
+        class="lv-cam-chip"
+        :class="`cam-${camera.state}`"
+        :title="camera.title"
+      >
+        <span class="lv-cam-dot" />{{ camera.label }}
+      </span>
+      <v-btn
+        v-if="hasCamera"
+        class="lv-enlarge"
+        icon="open_in_full"
+        size="x-small"
+        variant="flat"
+        :aria-label="`Enlarge ${printer.name} camera`"
+        title="Enlarge camera"
+        @click="emit('enlarge')"
+      />
+      <v-btn
+        v-else-if="cameraFailed"
+        class="lv-enlarge"
+        size="x-small"
+        variant="flat"
+        prepend-icon="refresh"
+        @click="emit('retry-camera')"
+      >Retry</v-btn>
+
+      <!-- The printer stopped itself: say why, right across the camera -->
+      <div
+        v-if="band"
+        class="lv-band"
+        :class="{ 'is-amber': printer.printerState !== 'error' && printer.state !== 'error' }"
+        role="alert"
+      >
+        <v-icon
+          class="lv-band-icon"
+          aria-hidden="true"
+        >error</v-icon>
+        <div class="lv-band-text">
+          <div class="lv-band-title">{{ band.title }}</div>
+          <div class="lv-band-message">{{ band.message }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Print info -->
+    <section class="lv-info">
+      <div
+        v-if="printer.order && density !== 'compact'"
+        class="lv-customer"
+        :title="orderTitle"
+      >
+        <span
+          v-if="printer.order.part"
+          class="lv-part"
+        >{{ printer.order.part === 'base' ? 'Base' : 'Figurine' }}</span>
+        <span class="lv-customer-name">{{ printer.order.customerName }}</span>
+        <template
+          v-for="u in printer.order.units"
+          :key="u.ref"
+        >
+          <a
+            v-if="u.operationsUrl"
+            :href="u.operationsUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="lv-unit"
+            title="Open this unit on the website (needs a website sign-in)"
+          >{{ shortUnit(u.ref) }}</a>
+          <span
+            v-else
+            class="lv-unit"
+          >{{ shortUnit(u.ref) }}</span>
+        </template>
+        <span
+          v-if="printer.order.shipBy"
+          class="lv-shipby"
+        >Ship by {{ printer.order.shipBy }}</span>
+      </div>
+
+      <div
+        v-if="printer.fileName"
+        class="lv-file"
+      >
+        <img
+          v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact'"
+          :src="thumbnail"
+          alt=""
+          class="lv-file-thumb"
+        />
+        <span
+          class="lv-file-name"
+          :title="printer.fileName"
+        >{{ cleanFileName(printer.fileName) }}</span>
+      </div>
+
+      <!-- Running or paused job: percentage and time left lead -->
+      <template v-if="hasJob">
+        <div class="lv-figures">
+          <span class="lv-pct">{{ printer.progress !== null ? `${Math.floor(printer.progress)}%` : '–' }}</span>
+          <span
+            v-if="printer.remainingSeconds !== null"
+            class="lv-left"
+            :class="{ 'is-soon': finishingSoon }"
+          >{{ duration(printer.remainingSeconds) }}<span class="lv-left-unit"> left</span></span>
+          <span
+            v-if="printer.remainingSeconds !== null && printer.state === 'printing'"
+            class="lv-eta"
+            title="Expected completion"
+          >Done ~{{ eta(now, printer.remainingSeconds) }}</span>
+        </div>
+        <div
+          class="lv-bar"
+          role="progressbar"
+          :aria-valuenow="Math.floor(printer.progress ?? 0)"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-label="`${printer.name} progress`"
+        >
+          <span :style="{ width: `${Math.min(100, Math.max(0, printer.progress ?? 0))}%` }" />
+        </div>
+        <div
+          v-if="density !== 'compact' || wall"
+          class="lv-meta"
+        >
+          <span v-if="printer.layer !== null && printer.totalLayers">Layer {{ printer.layer }}/{{ printer.totalLayers }}</span>
+          <span v-if="printer.elapsedSeconds">{{ duration(printer.elapsedSeconds) }} elapsed</span>
+          <span v-if="printer.stateText && printer.state !== 'paused'">{{ printer.stateText }}</span>
+        </div>
+      </template>
+      <div
+        v-else
+        class="lv-idle"
+      >{{ idleText }}</div>
+    </section>
+
+    <!-- Filament (left) + temperatures (right) -->
+    <div class="lv-strip">
+      <LiveFilamentSlots
+        :slots="shownSlots(printer)"
+        :single-colour="printer.singleColour"
+        :detailed="density === 'detailed'"
+      />
+      <div
+        v-if="printer.online && printer.temperatures.length"
+        class="lv-temps"
+      >
+        <template v-if="density === 'detailed'">
+          <span
+            v-for="t in printer.temperatures"
+            :key="t.name"
+            :class="{ 'is-heating': isHeating(t) }"
+          >{{ tempText(t) }}</span>
+        </template>
+        <v-tooltip
+          v-else
+          location="top"
+          :disabled="!temps.rest.length"
+        >
+          <template #activator="{ props: tip }">
+            <span
+              v-bind="tip"
+              class="lv-temps-main"
+              :tabindex="temps.rest.length ? 0 : -1"
+            >
+              <span
+                v-if="temps.nozzle"
+                :class="{ 'is-heating': isHeating(temps.nozzle) }"
+                :title="`${temps.nozzle.name} temperature`"
+              ><v-icon
+                size="13"
+                aria-hidden="true"
+              >thermostat</v-icon>{{ temps.nozzle.current ?? '–' }}°<span
+                v-if="temps.nozzle.target"
+                class="lv-target"
+              >/{{ temps.nozzle.target }}°</span></span>
+              <span
+                v-if="temps.bed"
+                :class="{ 'is-heating': isHeating(temps.bed) }"
+                title="Bed temperature"
+              ><v-icon
+                size="13"
+                aria-hidden="true"
+              >texture</v-icon>{{ temps.bed.current ?? '–' }}°<span
+                v-if="temps.bed.target"
+                class="lv-target"
+              >/{{ temps.bed.target }}°</span></span>
+            </span>
+          </template>
+          <div
+            v-for="t in printer.temperatures"
+            :key="t.name"
+          >{{ tempText(t) }}</div>
+        </v-tooltip>
+      </div>
+    </div>
+
+    <LiveNextPrint
+      v-if="showNext"
+      :suggestion="suggestion"
+      :image="suggestionImage"
+      :label="nextLabel"
+      :compact="density === 'compact' || wall"
+      :downloading="downloading"
+      @download="emit('download')"
+    />
+
+    <!-- Controls: always the same place, disabled when they don't apply -->
+    <footer
+      v-if="!wall"
+      class="lv-controls"
+    >
+      <v-btn
+        size="small"
+        variant="tonal"
+        :prepend-icon="printer.state === 'paused' ? 'play_arrow' : 'pause'"
+        :disabled="!canPauseResume"
+        :loading="busy"
+        :aria-label="`${printer.state === 'paused' ? 'Resume' : 'Pause'} ${printer.name}`"
+        @click="emit('toggle-pause')"
+      >{{ printer.state === 'paused' ? 'Resume' : 'Pause' }}</v-btn>
+      <v-btn
+        size="small"
+        variant="text"
+        prepend-icon="stop"
+        :disabled="!canPauseResume"
+        class="lv-stop"
+        :aria-label="`Stop the print on ${printer.name}`"
+        @click="emit('stop')"
+      >Stop</v-btn>
+      <v-spacer />
+      <v-btn
+        size="small"
+        variant="text"
+        append-icon="open_in_new"
+        :href="orderUrl ?? undefined"
+        :disabled="!orderUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Open the order on the website (needs a website sign-in)"
+      >Order</v-btn>
+      <v-btn
+        v-if="layout !== 'focus' && density !== 'compact'"
+        size="small"
+        variant="text"
+        icon="center_focus_strong"
+        :aria-label="`Focus on ${printer.name}`"
+        title="Focus on this printer"
+        @click="emit('focus')"
+      />
+    </footer>
+  </article>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { LivePrinter } from '@/backend/farm.service'
+import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
+import { getPrinterTypeName } from '@/shared/printer-types.constants'
+import LiveStatusBadge from './LiveStatusBadge.vue'
+import LiveFilamentSlots from './LiveFilamentSlots.vue'
+import LiveNextPrint from './LiveNextPrint.vue'
+import {
+  cleanFileName,
+  displayStatus,
+  duration,
+  eta,
+  isHeating,
+  pauseError,
+  shortUnit,
+  shownSlots,
+  splitTemperatures,
+  STATUS_STYLES,
+  tempText,
+  worstSeverity,
+  type LiveAlert
+} from './live-model'
+import type { LiveDensity } from './live-prefs'
+
+const props = defineProps<{
+  printer: LivePrinter
+  alerts: LiveAlert[]
+  density: LiveDensity
+  layout?: 'grid' | 'focus'
+  wall?: boolean
+  now: number
+  cameraSrc: string
+  cameraFailed: boolean
+  thumbnail?: string
+  /** Whether next-print suggestions are available at all (website integration answered) */
+  nextPrintsAvailable: boolean
+  suggestion: NextPrintSuggestion | null
+  suggestionImage?: string
+  busy: boolean
+  downloading: boolean
+  canViewPrinter: boolean
+}>()
+
+const emit = defineEmits<{
+  'camera-error': []
+  'retry-camera': []
+  'toggle-pause': []
+  stop: []
+  focus: []
+  enlarge: []
+  'view-printer': []
+  download: []
+}>()
+
+const layout = computed(() => props.layout ?? 'grid')
+const status = computed(() => displayStatus(props.printer))
+const style = computed(() => STATUS_STYLES[status.value])
+const typeName = computed(() => {
+  const n = getPrinterTypeName(props.printer.printerType)
+  return n && n !== 'Unknown' ? n : null
+})
+const band = computed(() => pauseError(props.printer))
+const worst = computed(() => worstSeverity(props.alerts))
+const temps = computed(() => splitTemperatures(props.printer))
+
+/** The line under the header: workflow and operational issues (hardware faults use the band instead) */
+const flags = computed(() =>
+  // Offline / manual pause already show in the status badge; faults show in the band
+  props.alerts.filter((a) => a.kind === 'workflow' || (a.kind === 'info' && a.title !== 'Finished'))
+)
+const headline = computed(() => flags.value[0] ?? null)
+const moreFlags = computed(() => Math.max(0, flags.value.length - 1))
+
+const orderUrl = computed(() => props.printer.order?.units.find((u) => u.operationsUrl)?.operationsUrl ?? null)
+
+const orderTitle = computed(() => {
+  const o = props.printer.order
+  if (!o) return ''
+  const units = o.units.map((u) => [u.ref, u.itemName, ...Object.values(u.personalisation ?? {})].filter(Boolean).join(' '))
+  const how = o.matchedBy === 'ref' ? 'unit reference' : o.matchedBy === 'label' ? 'production label' : 'order number only'
+  return [`Order ${o.orderNumber} for ${o.customerName} (matched by ${how})`, ...units].join('\n')
+})
+
+const hasJob = computed(() => props.printer.online && (props.printer.state === 'printing' || props.printer.state === 'paused'))
+const canPauseResume = computed(() => hasJob.value && props.printer.enabled)
+const hasCamera = computed(() => !!props.cameraSrc && !props.cameraFailed)
+const finishingSoon = computed(
+  () => props.printer.state === 'printing' && props.printer.remainingSeconds !== null && props.printer.remainingSeconds <= 15 * 60
+)
+
+const camera = computed<{ state: 'live' | 'preview' | 'down' | 'none'; label: string; title: string }>(() => {
+  if (!props.printer.online) return { state: 'down', label: 'Offline', title: 'Printer offline: no camera feed' }
+  if (props.cameraSrc && !props.cameraFailed) return { state: 'live', label: 'Camera', title: 'Camera feed connected' }
+  if (props.cameraFailed) return { state: 'down', label: 'Camera lost', title: 'The camera feed stopped responding' }
+  if (props.printer.camera) return { state: 'none', label: 'Connecting', title: 'Waiting for the camera feed' }
+  if (props.thumbnail) return { state: 'none', label: 'Preview', title: 'No camera: showing the model preview' }
+  return { state: 'none', label: 'No camera', title: 'No camera set up for this printer' }
+})
+
+const idleText = computed(() => {
+  const p = props.printer
+  switch (status.value) {
+    case 'disabled':
+      return 'Disabled'
+    case 'offline':
+      return p.error || 'Not connected'
+    case 'complete':
+      return 'Finished · clear the bed for the next print'
+    case 'cancelled':
+      return 'Print cancelled · available'
+    case 'error':
+      return p.stateText || p.error || 'Printer error'
+    case 'unknown':
+      return 'Status unknown'
+    default:
+      return 'Available for a job'
+  }
+})
+
+const NEXT_STATES = ['printing', 'paused', 'complete', 'idle', 'cancelled']
+const showNext = computed(
+  () =>
+    props.nextPrintsAvailable &&
+    props.printer.enabled &&
+    props.printer.online &&
+    NEXT_STATES.includes(props.printer.state) &&
+    // Compact and wall views skip the empty "nothing matched" line
+    (!!props.suggestion || (props.density !== 'compact' && !props.wall))
+)
+const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
+</script>
+
+<style scoped>
+.lv-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--lv-surface);
+  border: 1px solid var(--lv-border);
+  border-radius: 10px;
+  overflow: hidden;
+  scroll-margin: 80px;
+}
+
+/* Thin status accent along the top edge */
+.lv-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--lv-tone);
+  z-index: 1;
+}
+
+.lv-card.has-critical {
+  border-color: color-mix(in srgb, var(--lv-red) 65%, transparent);
+}
+
+.lv-card.has-warning {
+  border-color: color-mix(in srgb, var(--lv-amber) 40%, transparent);
+}
+
+.lv-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 6px 7px 12px;
+  min-height: 44px;
+}
+
+.lv-conn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.lv-conn.is-online {
+  background: var(--lv-green);
+}
+
+.lv-conn.is-offline {
+  background: transparent;
+  border: 1.5px solid var(--lv-text-3);
+}
+
+.lv-head-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lv-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-type {
+  font-size: 0.7rem;
+  color: var(--lv-text-3);
+  white-space: nowrap;
+}
+
+.lv-order {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--lv-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+a.lv-order:hover {
+  color: var(--lv-text);
+  text-decoration: underline;
+}
+
+.lv-flag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  color: var(--sev);
+  background: color-mix(in srgb, var(--sev) 10%, transparent);
+}
+
+.lv-flag.sev-warning,
+.lv-flag.sev-critical {
+  --sev: var(--lv-amber);
+}
+
+.lv-flag.sev-info {
+  --sev: var(--lv-blue);
+}
+
+.lv-flag-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.lv-flag-more {
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+/* Camera */
+.lv-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #0b0d10;
+}
+
+.lv-media-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.lv-media-thumb {
+  padding: 16%;
+  opacity: 0.9;
+}
+
+.lv-media-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 0.78rem;
+}
+
+.lv-cam-chip {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 3;
+}
+
+.lv-cam-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.cam-live .lv-cam-dot {
+  background: var(--lv-green);
+}
+
+.cam-down .lv-cam-dot {
+  background: var(--lv-red);
+}
+
+.lv-enlarge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.55) !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Error that paused the print: a red band across the middle of the camera */
+.lv-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 16px;
+  color: #fff;
+  background: rgba(190, 30, 30, 0.92);
+}
+
+.lv-band.is-amber {
+  color: #1a1300;
+  background: rgba(210, 153, 34, 0.94);
+}
+
+.lv-media:has(.lv-band.is-amber)::after {
+  box-shadow: inset 0 0 0 3px var(--lv-amber) !important;
+}
+
+.lv-media:has(.lv-band)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--lv-red);
+}
+
+.lv-band-icon {
+  font-size: 34px;
+  flex-shrink: 0;
+}
+
+.lv-band-text {
+  min-width: 0;
+}
+
+.lv-band-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.lv-band-message {
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Print info */
+.lv-info {
+  padding: 10px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lv-customer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 0.8rem;
+  color: var(--lv-text-2);
+}
+
+.lv-part {
+  font-weight: 600;
+  color: var(--lv-text);
+}
+
+.lv-customer-name {
+  color: var(--lv-text);
+}
+
+.lv-unit {
+  color: var(--lv-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+a.lv-unit {
+  text-decoration: underline;
+  text-decoration-color: var(--lv-border-strong);
+  text-underline-offset: 2px;
+}
+
+.lv-shipby {
+  white-space: nowrap;
+}
+
+.lv-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lv-file-thumb {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--lv-surface-2);
+  flex: none;
+}
+
+.lv-file-name {
+  font-size: 0.8rem;
+  color: var(--lv-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-figures {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-pct {
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lv-left {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.lv-left.is-soon {
+  color: var(--lv-green);
+}
+
+.lv-left-unit {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--lv-text-2);
+}
+
+.lv-eta {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--lv-text-2);
+  white-space: nowrap;
+}
+
+.lv-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--lv-surface-3);
+  overflow: hidden;
+  margin: 4px 0 2px;
+}
+
+.lv-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--lv-tone);
+  border-radius: 3px;
+  transition: width 0.6s ease;
+}
+
+.lv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 0.75rem;
+  color: var(--lv-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-idle {
+  font-size: 0.85rem;
+  color: var(--lv-text-2);
+  padding: 4px 0 2px;
+}
+
+/* Filament + temps */
+.lv-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px 8px;
+}
+
+.lv-temps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  font-size: 0.75rem;
+  color: var(--lv-text-2);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  text-align: right;
+}
+
+.lv-temps-main {
+  display: inline-flex;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.lv-temps-main .v-icon {
+  margin-right: 2px;
+  opacity: 0.7;
+}
+
+.lv-target {
+  color: var(--lv-text-3);
+}
+
+.is-heating {
+  color: var(--lv-blue);
+}
+
+/* Controls */
+.lv-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  margin-top: auto;
+  border-top: 1px solid var(--lv-border);
+}
+
+.lv-stop:not(:disabled) {
+  color: var(--lv-red);
+}
+
+/* Density: compact */
+.density-compact .lv-head {
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 5px;
+}
+
+.density-compact .lv-info {
+  padding: 6px 10px 4px;
+}
+
+.density-compact .lv-pct {
+  font-size: 1.35rem;
+}
+
+.density-compact .lv-left {
+  font-size: 1.05rem;
+}
+
+.density-compact .lv-strip {
+  padding: 4px 10px 6px;
+}
+
+.density-compact .lv-band {
+  padding: 6px 10px;
+  gap: 8px;
+}
+
+.density-compact .lv-band-icon {
+  font-size: 24px;
+}
+
+.density-compact .lv-band-message {
+  font-size: 0.95rem;
+}
+
+.density-compact .lv-controls :deep(.v-btn__content) {
+  font-size: 0.72rem;
+}
+
+/* Density: detailed */
+.density-detailed .lv-pct {
+  font-size: 2rem;
+}
+
+/* Wall screen: readable from across the room */
+.is-wall .lv-name {
+  font-size: 1.15rem;
+}
+
+.is-wall .lv-pct {
+  font-size: 2.4rem;
+}
+
+.is-wall .lv-left {
+  font-size: 1.8rem;
+}
+
+.is-wall .lv-eta {
+  font-size: 0.95rem;
+}
+
+.is-wall .lv-bar {
+  height: 8px;
+}
+
+.is-wall .lv-idle {
+  font-size: 1.05rem;
+}
+
+/* Focus: camera left, details right */
+.layout-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(320px, 1fr);
+  grid-template-rows: auto auto auto auto auto auto 1fr;
+  grid-template-areas:
+    'head head'
+    'flag flag'
+    'media info'
+    'media strip'
+    'media next'
+    'media controls'
+    'media .';
+}
+
+.layout-focus .lv-head {
+  grid-area: head;
+}
+
+.layout-focus .lv-flag {
+  grid-area: flag;
+}
+
+.layout-focus .lv-media {
+  grid-area: media;
+  align-self: start;
+}
+
+.layout-focus .lv-info {
+  grid-area: info;
+  padding: 16px;
+}
+
+.layout-focus .lv-strip {
+  grid-area: strip;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 16px;
+}
+
+.layout-focus .lv-temps {
+  margin-left: 0;
+  justify-content: flex-start;
+}
+
+.layout-focus :deep(.lv-next) {
+  grid-area: next;
+}
+
+.layout-focus .lv-controls {
+  grid-area: controls;
+  margin-top: 0;
+  border-bottom: 1px solid var(--lv-border);
+}
+
+.layout-focus .lv-pct {
+  font-size: 3rem;
+}
+
+.layout-focus .lv-left {
+  font-size: 2rem;
+}
+
+@media (max-width: 959.98px) {
+  .layout-focus {
+    display: flex;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .lv-band {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+
+  .lv-band-icon {
+    font-size: 26px;
+  }
+
+  .lv-band-message {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv-bar > span {
+    transition: none;
+  }
+}
+</style>
