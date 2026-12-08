@@ -88,6 +88,10 @@ export interface LivePrinter {
   error: string | null
   state: LiveState
   stateText: string | null
+  /** printing, paused (by a person or by the printer, e.g. filament runout) or error; null when no print is running */
+  printerState: 'printing' | 'paused' | 'error' | null
+  /** Why the printer paused itself or stopped with an error, as it reports it; null for a pause by a person */
+  stateMessage: string | null
   fileName: string | null
   progress: number | null
   elapsedSeconds: number | null

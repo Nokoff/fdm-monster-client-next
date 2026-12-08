@@ -138,7 +138,8 @@
           {
             'is-waiting': isWaiting(p),
             'is-finished': isFinished(p),
-            'needs-attention': problemFor(p) && !isWaiting(p) && !isFinished(p)
+            'needs-attention': problemFor(p) && !isWaiting(p) && !isFinished(p),
+            'has-pause-error': !!pauseError(p)
           }
         ]"
       >
@@ -206,6 +207,19 @@
             alt=""
             class="thumb-badge"
           />
+
+          <!-- The printer stopped itself: say why, right across the camera -->
+          <div
+            v-if="pauseError(p)"
+            class="pause-error"
+            role="alert"
+          >
+            <v-icon class="pause-error-icon">error</v-icon>
+            <div style="min-width: 0">
+              <div class="pause-error-title">{{ pauseError(p)!.title }}</div>
+              <div class="pause-error-message">{{ pauseError(p)!.message }}</div>
+            </div>
+          </div>
 
           <!-- Pause / resume -->
           <v-btn
@@ -280,7 +294,10 @@
               <span class="text-body-2 font-weight-bold">{{ p.progress !== null ? `${Math.floor(p.progress)}%` : '' }}</span>
             </div>
             <div class="d-flex flex-wrap ga-3 text-caption mt-1">
-              <span v-if="p.remainingSeconds !== null"><v-icon size="x-small">schedule</v-icon> {{ duration(p.remainingSeconds) }} left</span>
+              <span
+                v-if="p.remainingSeconds !== null"
+                :class="finishTier(p) ? ['time-left', `time-left-${finishTier(p)}`] : null"
+              ><v-icon size="x-small">schedule</v-icon> {{ duration(p.remainingSeconds) }} left</span>
               <span v-if="p.remainingSeconds !== null && p.state === 'printing'">done ~{{ eta(p.remainingSeconds) }}</span>
               <span v-if="p.layer !== null && p.totalLayers">layer {{ p.layer }}/{{ p.totalLayers }}</span>
               <span v-if="p.elapsedSeconds">{{ duration(p.elapsedSeconds) }} elapsed</span>
@@ -520,7 +537,10 @@ const counts = computed(() => {
 function problemFor(p: LivePrinter): string | null {
   if (!p.enabled) return null
   if (p.state === 'error') return p.stateText || p.error || 'Error'
-  if (p.state === 'paused') return p.stateText ? `Paused: ${p.stateText}` : 'Paused'
+  if (p.state === 'paused') {
+    const why = p.stateMessage || p.stateText
+    return why ? `Paused: ${why}` : 'Paused'
+  }
   if (p.state === 'offline' || !p.online) return p.error || 'Offline'
   if (p.state === 'unknown') return 'Status unknown'
   // The website sent the unit back for a print fix, or it is printing before Ready to Print or an old file version
@@ -531,7 +551,20 @@ function problemFor(p: LivePrinter): string | null {
   return null
 }
 
-const FINISHED_REASON = 'Finished: clear the bed and start the next print'
+/**
+ * The printer paused itself (runout, fault) or stopped with an error: shown across the camera. A pause by a person
+ * carries no message, so it gets no banner.
+ */
+function pauseError(p: LivePrinter): { title: string; message: string } | null {
+  if (!p.online) return null
+  if (p.state === 'paused' && p.stateMessage) {
+    return { title: p.printerState === 'error' ? 'Paused: printer error' : 'Paused by the printer', message: p.stateMessage }
+  }
+  if (p.state === 'error') return { title: 'Printer error', message: p.stateText || p.error || 'The printer reported an error' }
+  return null
+}
+
+const FINISHED_REASON ='Finished: clear the bed and start the next print'
 
 /** Finished and otherwise fine: highlighted blue. A finished printer with a real problem stays red. */
 function isFinished(p: LivePrinter): boolean {
@@ -634,6 +667,16 @@ function duration(seconds: number) {
   if (d) return `${d}d ${h}h`
   if (h) return `${h}h ${m}m`
   return `${m}m`
+}
+
+/** Highlight tier for the time-left pill once a print is in its last few hours */
+function finishTier(p: LivePrinter) {
+  if (p.state !== 'printing' || p.remainingSeconds === null) return null
+  const s = p.remainingSeconds
+  if (s <= 15 * 60) return 'final'
+  if (s <= 60 * 60) return 'close'
+  if (s <= 3 * 60 * 60) return 'soon'
+  return null
 }
 
 function eta(remainingSeconds: number) {
@@ -1126,6 +1169,89 @@ onUnmounted(() => {
   z-index: 1;
 }
 
+/* Error that paused the print: a red band across the middle of the camera, above the job details */
+.has-pause-error .media-view::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 4px rgb(var(--v-theme-error));
+}
+
+.pause-error {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 16px;
+  color: #fff;
+  text-align: left;
+  background: rgba(198, 40, 40, 0.9);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+  animation: pause-error-flash 2s ease-in-out infinite;
+}
+
+.pause-error-icon {
+  font-size: 40px;
+  flex-shrink: 0;
+}
+
+.pause-error-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.pause-error-message {
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.size-S .pause-error {
+  padding: 4px 10px;
+  gap: 8px;
+}
+
+.size-S .pause-error-icon {
+  font-size: 24px;
+}
+
+.size-S .pause-error-title {
+  font-size: 0.65rem;
+}
+
+.size-S .pause-error-message {
+  font-size: 0.95rem;
+}
+
+/* Keeps Resume clickable above the band */
+.has-pause-error .job-control {
+  z-index: 3;
+}
+
+@keyframes pause-error-flash {
+  50% {
+    background: rgba(229, 57, 53, 0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pause-error {
+    animation: none;
+  }
+}
+
 /* Narrow enough to sit beside the job overlay on short camera strips */
 .size-S .job-control {
   right: 4px;
@@ -1253,6 +1379,54 @@ onUnmounted(() => {
 
 .issue-hint {
   font-weight: 700;
+}
+
+/* Time-left pill: warms up as a print nears the finish (last 3h → 1h → 15m) */
+.time-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 700;
+  background-size: 200% 100%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.time-left .v-icon {
+  color: inherit;
+}
+
+.time-left-soon {
+  background-image: linear-gradient(90deg, #2563eb, #7c3aed, #2563eb);
+}
+
+.time-left-close {
+  background-image: linear-gradient(90deg, #7c3aed, #db2777, #7c3aed);
+  animation: time-left-shift 6s linear infinite;
+}
+
+.time-left-final {
+  background-image: linear-gradient(90deg, #f59e0b, #ef4444, #f59e0b);
+  animation: time-left-shift 3s linear infinite, time-left-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes time-left-shift {
+  from { background-position: 0% 0; }
+  to { background-position: 200% 0; }
+}
+
+@keyframes time-left-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  50% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-left-close,
+  .time-left-final {
+    animation: none;
+  }
 }
 
 /* Phones */
