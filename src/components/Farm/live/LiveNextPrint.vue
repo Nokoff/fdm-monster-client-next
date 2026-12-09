@@ -16,7 +16,12 @@
         v-if="image && !compact"
         :src="image"
         :alt="suggestion.itemName ?? suggestion.ref"
-        class="lv-next-img"
+        class="lv-next-img is-zoomable"
+        role="button"
+        tabindex="0"
+        title="Click to enlarge"
+        @click="openImage(image, suggestion.itemName ?? suggestion.ref)"
+        @keydown.enter="openImage(image, suggestion.itemName ?? suggestion.ref)"
       />
       <div class="lv-next-body">
         <div
@@ -102,6 +107,9 @@ import { computed } from 'vue'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import { readinessOf, shortUnit } from './live-model'
+import { useLiveImage } from './live-image'
+
+const openImage = useLiveImage()
 
 const props = defineProps<{
   suggestion: NextPrintSuggestion | null
@@ -150,6 +158,10 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
   border-radius: 6px;
   background: var(--lv-surface-2);
   border: 1px solid var(--lv-border);
+}
+
+.lv-next-img.is-zoomable {
+  cursor: zoom-in;
 }
 
 .lv-next-body {

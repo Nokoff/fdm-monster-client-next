@@ -400,6 +400,38 @@
       </v-card>
     </v-dialog>
 
+    <!-- Enlarged model picture (thumbnails on the cards and in Up next) -->
+    <v-dialog
+      :model-value="imageView !== null"
+      max-width="900"
+      :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      @update:model-value="(v: boolean) => !v && (imageView = null)"
+    >
+      <v-card
+        v-if="imageView"
+        class="lv-enlarged"
+      >
+        <div class="lv-enlarged-head">
+          <strong>{{ imageView.title || 'Model preview' }}</strong>
+          <v-spacer />
+          <v-btn
+            icon="close"
+            size="small"
+            variant="text"
+            aria-label="Close"
+            @click="imageView = null"
+          />
+        </div>
+        <img
+          :src="imageView.src"
+          :alt="imageView.title || 'Model preview'"
+          class="lv-image-view"
+          draggable="false"
+          @click="imageView = null"
+        />
+      </v-card>
+    </v-dialog>
+
     <!-- Stop confirmation -->
     <v-dialog
       :model-value="stopTarget !== null"
@@ -437,7 +469,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 import { FarmService, type LivePrinter, type PowerLossResumeStatus, type TangleResumeStatus } from '@/backend/farm.service'
 import { resolveCameraStreamSrc, useCameraSources } from '@/shared/camera-source.composable'
@@ -464,8 +496,15 @@ import {
   type ReadyQueueEntry
 } from './live/live-model'
 import { useAlertAcks, useLivePrefs, type LiveFilter, type LiveSort } from './live/live-prefs'
+import { LIVE_IMAGE_KEY } from './live/live-image'
 
 const rootRef = ref<HTMLElement>()
+
+// Thumbnails anywhere on the page enlarge in one shared viewer
+const imageView = ref<{ src: string; title?: string } | null>(null)
+provide(LIVE_IMAGE_KEY, (src: string, title?: string) => {
+  if (src) imageView.value = { src, title }
+})
 const { xs } = useDisplay()
 const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
@@ -1524,6 +1563,14 @@ onUnmounted(() => {
   object-fit: contain;
   transform-origin: 0 0;
   user-select: none;
+}
+
+.lv-image-view {
+  display: block;
+  width: 100%;
+  height: min(78vh, 800px);
+  object-fit: contain;
+  cursor: zoom-out;
 }
 
 .lv-zoom-chip {

@@ -54,8 +54,13 @@
           v-if="images[e.ref]"
           :src="images[e.ref]"
           :alt="e.itemName ?? e.ref"
-          class="lv-rq-img"
+          class="lv-rq-img is-zoomable"
           draggable="false"
+          role="button"
+          tabindex="0"
+          title="Click to enlarge"
+          @click="openImage(images[e.ref], e.itemName ?? e.ref)"
+          @keydown.enter="openImage(images[e.ref], e.itemName ?? e.ref)"
         />
         <span
           v-else
@@ -253,6 +258,9 @@ import {
   UNIT_DRAG_TYPE,
   type ReadyQueueEntry
 } from './live-model'
+import { useLiveImage } from './live-image'
+
+const openImage = useLiveImage()
 
 const props = defineProps<{
   entries: ReadyQueueEntry[]
@@ -475,6 +483,10 @@ const shown = computed(() => (expanded.value && !props.wall ? props.entries : pr
   border-radius: 6px;
   background: var(--lv-surface-3);
   border: 1px solid var(--lv-border);
+}
+
+.lv-rq-img.is-zoomable {
+  cursor: zoom-in;
 }
 
 .lv-rq-body {

@@ -145,7 +145,12 @@
         v-else-if="thumbnail"
         :src="thumbnail"
         alt="Model preview"
-        class="lv-media-img lv-media-thumb"
+        class="lv-media-img lv-media-thumb is-zoomable"
+        role="button"
+        tabindex="0"
+        title="Click to enlarge"
+        @click="openImage(thumbnail, previewTitle)"
+        @keydown.enter="openImage(thumbnail, previewTitle)"
       />
       <div
         v-else
@@ -245,7 +250,12 @@
           v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact'"
           :src="thumbnail"
           alt=""
-          class="lv-file-thumb"
+          class="lv-file-thumb is-zoomable"
+          role="button"
+          tabindex="0"
+          title="Click to enlarge"
+          @click="openImage(thumbnail, previewTitle)"
+          @keydown.enter="openImage(thumbnail, previewTitle)"
         />
         <span
           class="lv-file-name"
@@ -451,6 +461,9 @@ import {
   type ReadyQueueEntry
 } from './live-model'
 import type { LiveDensity } from './live-prefs'
+import { useLiveImage } from './live-image'
+
+const openImage = useLiveImage()
 
 const props = defineProps<{
   printer: LivePrinter
@@ -527,6 +540,8 @@ watch(
     if (!d) dropOver.value = false
   }
 )
+
+const previewTitle = computed(() => (props.printer.fileName ? cleanFileName(props.printer.fileName) : `${props.printer.name} model preview`))
 
 const layout = computed(() => props.layout ?? 'grid')
 const status = computed(() => displayStatus(props.printer))
@@ -794,6 +809,10 @@ a.lv-order:hover {
 .lv-media-thumb {
   padding: 16%;
   opacity: 0.9;
+}
+
+.is-zoomable {
+  cursor: zoom-in;
 }
 
 .lv-media-empty {

@@ -21,6 +21,11 @@
           :alt="e.itemName ?? e.ref"
           class="lv-sent-img"
           draggable="false"
+          role="button"
+          tabindex="0"
+          title="Click to enlarge"
+          @click="openImage(images[e.ref], e.itemName ?? e.ref)"
+          @keydown.enter="openImage(images[e.ref], e.itemName ?? e.ref)"
         />
         <div class="lv-sent-body">
           <div
@@ -74,6 +79,9 @@
 <script setup lang="ts">
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import { shortUnit, startUnitDrag, type ReadyQueueEntry } from './live-model'
+import { useLiveImage } from './live-image'
+
+const openImage = useLiveImage()
 
 const props = defineProps<{
   entries: ReadyQueueEntry[]
@@ -137,6 +145,7 @@ function onDragStart(e: DragEvent, ref: string) {
   border-radius: 6px;
   background: var(--lv-surface-2);
   border: 1px solid var(--lv-border);
+  cursor: zoom-in;
 }
 
 .lv-sent-body {
