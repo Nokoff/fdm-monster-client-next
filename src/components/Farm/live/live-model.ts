@@ -369,6 +369,8 @@ export interface ReadyQueueEntry {
   colours: number
   /** Printed before and failed: this one is a reprint */
   reprint: boolean
+  /** Sent back to the artist for a print fix: it prints again once the fixed file is back at Ready to Print */
+  printFix: boolean
   /** The printer it was sent to from the slicer (dropped on that printer's Live card), until it starts */
   sentToPrinterId: number | null
 }
@@ -392,15 +394,17 @@ const ACTIVE_JOB = ['QUEUED', 'PRINTING', 'PAUSED']
 /**
  * The units the website says are Ready to Print, in the order they should go: express first, then the earliest
  * ship-by date, then the order paid first, then the unit's place in the order. Units already printed, in the
- * farm queue or on a printer are left out.
+ * farm queue or on a printer are left out. Units at Print Fix are in too, like a reprint: they print again once
+ * the artist's fixed file is back, even if the broken one was printed already.
  */
 export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): ReadyQueueEntry[] {
   const rows: (ReadyQueueEntry & { paidAt: string; seq: number })[] = []
   for (const o of orders) {
     if (o.status !== 'paid') continue
     for (const u of o.units) {
-      if (u.removed || u.stage !== 'ready_for_print') continue
-      if (u.printStatus === 'printed' || u.printStatus === 'printing') continue
+      const printFix = u.stage === 'print_fix'
+      if (u.removed || (u.stage !== 'ready_for_print' && !printFix)) continue
+      if (u.printStatus === 'printing' || (u.printStatus === 'printed' && !printFix)) continue
       if (ACTIVE_JOB.includes(u.jobStatus ?? '') || onPrinter.has(u.ref)) continue
       rows.push({
         ref: u.ref,
@@ -416,7 +420,8 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         goesTo: u.route?.label ?? null,
         routeProblem: u.route?.problem ?? null,
         colours: u.route?.colours ?? u.colourCount ?? 0,
-        reprint: u.printStatus === 'failed',
+        reprint: u.printStatus === 'failed' && !printFix,
+        printFix,
         sentToPrinterId: u.sentToPrinterId ?? null,
         paidAt: o.paidAt ?? '',
         seq: u.labelSeq ?? Number(u.ref.split('-').pop())

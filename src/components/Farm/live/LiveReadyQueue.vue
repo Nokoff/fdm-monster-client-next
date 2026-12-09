@@ -36,17 +36,32 @@
         v-for="(e, i) in shown"
         :key="e.ref"
         class="lv-rq-row"
-        :class="{ 'is-draggable': !wall, 'is-dragging': draggingRef === e.ref }"
-        :draggable="!wall ? 'true' : undefined"
-        :title="!wall ? 'Drag onto the printer you sent it to from the slicer' : undefined"
-        @dragstart="onDragStart($event, e.ref)"
+        :class="{
+          'is-draggable': canDrag(e),
+          'is-dragging': draggingRef === e.ref,
+          'is-print-fix': e.printFix
+        }"
+        :draggable="canDrag(e) ? 'true' : undefined"
+        :title="
+          e.printFix
+            ? 'Sent back to the artist for a print fix. It can be printed once the fixed file is back at Ready to Print.'
+            : !wall
+              ? 'Drag onto the printer you sent it to from the slicer'
+              : undefined
+        "
+        @dragstart="onDragStart($event, e)"
         @dragend="emit('drag-end')"
       >
         <v-icon
-          v-if="!wall"
+          v-if="canDrag(e)"
           class="lv-rq-grip"
           icon="drag_indicator"
           size="16"
+          aria-hidden="true"
+        />
+        <span
+          v-else-if="!wall"
+          class="lv-rq-grip is-blank"
           aria-hidden="true"
         />
         <span class="lv-rq-pos">{{ i + 1 }}</span>
@@ -82,19 +97,25 @@
               icon="bolt"
             />
             <LiveStatusBadge
+              v-if="e.printFix"
+              label="Print fix: waiting for the fixed file"
+              tone="red"
+              icon="build"
+            />
+            <LiveStatusBadge
               v-if="e.reprint"
               label="Reprint"
               tone="amber"
               icon="replay"
             />
             <LiveStatusBadge
-              v-if="e.needsSlicing"
+              v-if="e.needsSlicing && !e.printFix"
               label="Needs slicing"
               tone="amber"
               icon="layers"
             />
             <LiveStatusBadge
-              v-if="!e.fileReady"
+              v-if="!e.fileReady && !e.printFix"
               :label="fileStateText(e.fileState)"
               :tone="e.fileState === 'error' || e.fileState === 'print_fix' ? 'red' : 'grey'"
               icon="cloud_download"
@@ -157,8 +178,12 @@
                 variant="text"
                 prepend-icon="lightbulb"
                 :loading="busy === e.ref"
-                :disabled="!printers.length"
-                title="Which printer suits it best, from the colours loaded and when each is free. Pick one once you've sent it from the slicer."
+                :disabled="!printers.length || e.printFix"
+                :title="
+                  e.printFix
+                    ? 'Waiting for the fixed file from the artist'
+                    : 'Which printer suits it best, from the colours loaded and when each is free. Pick one once you\'ve sent it from the slicer.'
+                "
                 :aria-label="`Suggest a printer for ${e.ref}`"
               ><span class="lv-rq-btn-text">Suggest</span></v-btn>
             </template>
@@ -287,10 +312,18 @@ const emit = defineEmits<{
   'drag-end': []
 }>()
 
-function onDragStart(e: DragEvent, unitRef: string) {
-  if (props.wall) return
-  startUnitDrag(e, unitRef)
-  emit('drag-start', unitRef)
+/** A print-fix unit has no file to send from the slicer yet, so it cannot be dropped on a printer */
+function canDrag(entry: ReadyQueueEntry) {
+  return !props.wall && !entry.printFix
+}
+
+function onDragStart(e: DragEvent, entry: ReadyQueueEntry) {
+  if (!canDrag(entry)) {
+    e.preventDefault()
+    return
+  }
+  startUnitDrag(e, entry.ref)
+  emit('drag-start', entry.ref)
 }
 
 // ---- Suggest: printers ranked for one unit ----
@@ -440,6 +473,21 @@ const shown = computed(() => (expanded.value && !props.wall ? props.entries : pr
   flex: none;
   margin: 0 -6px 0 -4px;
   color: var(--lv-text-3);
+}
+
+.lv-rq-grip.is-blank {
+  width: 16px;
+}
+
+/* Waiting on the artist: listed so it isn't forgotten, but it can't go to a printer yet */
+.lv-rq-row.is-print-fix {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--lv-red) 45%, var(--lv-border));
+}
+
+.lv-rq-row.is-print-fix .lv-rq-img,
+.lv-rq-row.is-print-fix .lv-rq-pos {
+  opacity: 0.6;
 }
 
 /* On a narrow card the buttons keep only their icons, so the name has room */

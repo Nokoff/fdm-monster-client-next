@@ -76,6 +76,25 @@ describe('readyQueue', () => {
     ])
   })
 
+  it('includes units at Print Fix in their place in line, even if the broken file was printed', () => {
+    const q = readyQueue(
+      [
+        order('0001', [
+          unit('ORD-0001-1', { stage: 'print_fix', fileState: 'print_fix', printStatus: 'printed' }),
+          unit('ORD-0001-2'),
+          unit('ORD-0001-3', { stage: 'print_fix', fileState: 'print_fix', printStatus: 'printing' }),
+          unit('ORD-0001-4', { stage: 'print_fix', fileState: 'print_fix', printStatus: 'failed' })
+        ])
+      ],
+      new Set()
+    )
+    expect(q.map((e) => [e.ref, e.printFix, e.reprint, e.fileReady])).toEqual([
+      ['ORD-0001-1', true, false, false],
+      ['ORD-0001-2', false, false, true],
+      ['ORD-0001-4', true, false, false]
+    ])
+  })
+
   it('keeps the printer a unit was sent to from the slicer, in its place in line', () => {
     const q = readyQueue([order('0001', [unit('ORD-0001-1', { sentToPrinterId: 4 }), unit('ORD-0001-2')])], new Set())
     expect(q.map((e) => [e.ref, e.sentToPrinterId])).toEqual([
