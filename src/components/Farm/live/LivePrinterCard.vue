@@ -5,10 +5,27 @@
       `tone-${style.tone}`,
       `density-${density}`,
       `layout-${layout}`,
-      { 'is-wall': wall, 'has-critical': worst === 'critical', 'has-warning': worst === 'warning' }
+      {
+        'is-wall': wall,
+        'has-critical': worst === 'critical',
+        'has-warning': worst === 'warning',
+        'is-drop-ready': canDrop && dragging,
+        'is-drop-over': canDrop && dropOver
+      }
     ]"
     :aria-label="`${printer.name}: ${style.label}`"
+    @dragenter="onDragOver"
+    @dragover="onDragOver"
+    @dragleave="onDragLeave"
+    @drop="onDrop"
   >
+    <div
+      v-if="canDrop && dragging"
+      class="lv-drop-hint"
+      aria-hidden="true"
+    >
+      <span>{{ dropOver ? `Sent to ${printer.name}` : 'Drop here' }}</span>
+    </div>
     <!-- Header: neutral, with a thin status accent on top -->
     <header class="lv-head">
       <span
@@ -337,6 +354,18 @@
       </div>
     </div>
 
+    <LiveSentList
+      v-if="sent.length"
+      :entries="sent"
+      :images="sentImages"
+      :compact="density === 'compact' || wall"
+      :draggable="!wall"
+      :busy="sentBusy"
+      @unsend="(ref: string) => emit('unsend', ref)"
+      @drag-start="(ref: string) => emit('unit-drag-start', ref)"
+      @drag-end="emit('unit-drag-end')"
+    />
+
     <LiveNextPrint
       v-if="showNext"
       :suggestion="suggestion"
@@ -395,13 +424,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { LivePrinter } from '@/backend/farm.service'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import { getPrinterTypeName } from '@/shared/printer-types.constants'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveFilamentSlots from './LiveFilamentSlots.vue'
 import LiveNextPrint from './LiveNextPrint.vue'
+import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
   displayStatus,
@@ -411,11 +441,14 @@ import {
   pauseError,
   shortUnit,
   shownSlots,
+  isUnitDrag,
   splitTemperatures,
   STATUS_STYLES,
+  UNIT_DRAG_TYPE,
   tempText,
   worstSeverity,
-  type LiveAlert
+  type LiveAlert,
+  type ReadyQueueEntry
 } from './live-model'
 import type { LiveDensity } from './live-prefs'
 
@@ -436,6 +469,13 @@ const props = defineProps<{
   busy: boolean
   downloading: boolean
   canViewPrinter: boolean
+  /** Ready to Print units the operator sent to this printer from the slicer */
+  sent?: ReadyQueueEntry[]
+  sentImages?: Record<string, string>
+  /** Ref of a sent unit being saved */
+  sentBusy?: string | null
+  /** A Ready to Print unit is being dragged somewhere on the page */
+  dragging?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -447,7 +487,46 @@ const emit = defineEmits<{
   enlarge: []
   'view-printer': []
   download: []
+  /** A Ready to Print unit was dropped on this card: it was sent to this printer */
+  'drop-unit': [ref: string]
+  unsend: [ref: string]
+  'unit-drag-start': [ref: string]
+  'unit-drag-end': []
 }>()
+
+const sent = computed(() => props.sent ?? [])
+const sentImages = computed(() => props.sentImages ?? {})
+
+// ---- Drop target for Ready to Print units ----
+const dropOver = ref(false)
+const canDrop = computed(() => !props.wall)
+
+function onDragOver(e: DragEvent) {
+  if (!canDrop.value || !isUnitDrag(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dropOver.value = true
+}
+
+function onDragLeave(e: DragEvent) {
+  const to = e.relatedTarget as Node | null
+  if (!to || !(e.currentTarget as HTMLElement).contains(to)) dropOver.value = false
+}
+
+function onDrop(e: DragEvent) {
+  dropOver.value = false
+  if (!canDrop.value || !isUnitDrag(e)) return
+  e.preventDefault()
+  const unitRef = e.dataTransfer?.getData(UNIT_DRAG_TYPE)
+  if (unitRef) emit('drop-unit', unitRef)
+}
+
+watch(
+  () => props.dragging,
+  (d) => {
+    if (!d) dropOver.value = false
+  }
+)
 
 const layout = computed(() => props.layout ?? 'grid')
 const status = computed(() => displayStatus(props.printer))
@@ -518,6 +597,8 @@ const NEXT_STATES = ['printing', 'paused', 'complete', 'idle', 'cancelled']
 const showNext = computed(
   () =>
     props.nextPrintsAvailable &&
+    // A unit already sent here from the slicer is what prints next
+    !sent.value.length &&
     props.printer.enabled &&
     props.printer.online &&
     NEXT_STATES.includes(props.printer.state) &&
@@ -556,6 +637,46 @@ const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
 
 .lv-card.has-warning {
   border-color: color-mix(in srgb, var(--lv-amber) 40%, transparent);
+}
+
+/* While a Ready to Print unit is dragged: every card is a drop target; the camera and controls don't catch it */
+.lv-card.is-drop-ready {
+  outline: 2px dashed color-mix(in srgb, var(--lv-blue) 55%, transparent);
+  outline-offset: -2px;
+}
+
+.lv-card.is-drop-ready > * {
+  pointer-events: none;
+}
+
+.lv-card.is-drop-over {
+  outline: 3px solid var(--lv-blue);
+}
+
+.lv-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--lv-blue) 10%, transparent);
+  pointer-events: none;
+}
+
+.lv-drop-hint span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--lv-surface);
+  border: 1px solid var(--lv-blue);
+  color: var(--lv-blue);
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.lv-card.is-drop-over .lv-drop-hint {
+  background: color-mix(in srgb, var(--lv-blue) 22%, transparent);
 }
 
 .lv-head {

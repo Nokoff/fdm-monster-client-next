@@ -82,6 +82,9 @@ export interface HeartfeltUnit {
   fileVersion: number | null
   printStartStage: string | null
   earlyPrint: HeartfeltEarlyPrint | null
+  /** The printer the operator sent the file to from the slicer (dragged onto its Live card), until it starts */
+  sentToPrinterId?: number | null
+  sentToAt?: string | null
   warnings: HeartfeltUnitWarning[]
   /** Which printer models take its colour count (each printer's colour range on the Farm page) */
   route?: HeartfeltUnitRoute
@@ -227,6 +230,11 @@ export class HeartfeltService extends BaseService {
 
   static async setPrintStatus(ref: string, printStatus: 'printed' | 'failed' | null) {
     return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/print-status`, { printStatus })
+  }
+
+  /** Records the printer the unit was sent to from the slicer (null clears it); the farm sends nothing itself */
+  static async setSentTo(ref: string, printerId: number | null) {
+    return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/sent-to`, { printerId })
   }
 
   /** Downloads the unit's 3MF with the user's auth header and saves it via a temporary link */

@@ -326,12 +326,20 @@
     <!-- Website units at Ready to Print, in the order to print them -->
     <LiveReadyQueue
       v-if="readyQueueAvailable"
-      :entries="readyQueueEntries"
+      :entries="upNextEntries"
       :assigned-to="assignedTo"
       :images="unitImages"
       :downloading="downloading"
       :wall="wall"
+      :printers="sendTargets"
+      :dragging-ref="draggingRef"
+      :dragging-sent="draggingSent"
+      :busy="sendingRef"
       @download="downloadRef"
+      @send="(ref: string, printerId: number) => void markSent(ref, printerId)"
+      @unsend="(ref: string) => void markSent(ref, null)"
+      @drag-start="(ref: string) => (draggingRef = ref)"
+      @drag-end="draggingRef = null"
     />
 
     <!-- Enlarged camera -->
@@ -452,7 +460,8 @@ import {
   SEVERITY_RANK,
   readyQueue,
   worstSeverity,
-  type LiveAlert
+  type LiveAlert,
+  type ReadyQueueEntry
 } from './live/live-model'
 import { useAlertAcks, useLivePrefs, type LiveFilter, type LiveSort } from './live/live-prefs'
 
@@ -726,6 +735,7 @@ async function loadReadyQueue() {
     readyQueueAvailable.value = true
     // Only downloaded files have a picture; the rest are tried again once their file is in
     for (const e of readyQueueEntries.value.slice(0, 30)) if (e.fileReady) loadUnitImage(e.ref)
+    for (const e of readyQueueEntries.value) if (e.fileReady && e.sentToPrinterId) loadUnitImage(e.ref)
   } catch {
     // website integration not configured or unreachable: no queue
     readyQueueAvailable.value = false
@@ -736,6 +746,61 @@ const readyQueueEntries = computed(() => {
   const onPrinter = new Set(printers.value.flatMap((p) => p.order?.units.map((u) => u.ref) ?? []))
   return readyQueue(webOrders.value, onPrinter)
 })
+
+// ---- Sent from the slicer: Ready to Print units dropped on a printer card ---------------------------------
+
+/** Units the operator sent to a printer from the slicer, by printer id (only printers on this page) */
+const sentByPrinter = computed(() => {
+  const ids = new Set(printers.value.map((p) => p.printerId))
+  const out = new Map<number, ReadyQueueEntry[]>()
+  for (const e of readyQueueEntries.value) {
+    if (e.sentToPrinterId === null || !ids.has(e.sentToPrinterId)) continue
+    const list = out.get(e.sentToPrinterId) ?? []
+    list.push(e)
+    out.set(e.sentToPrinterId, list)
+  }
+  return out
+})
+
+/** The Up next list: everything not yet sent to a printer on this page */
+const upNextEntries = computed(() => {
+  const sent = new Set([...sentByPrinter.value.values()].flat().map((e) => e.ref))
+  return readyQueueEntries.value.filter((e) => !sent.has(e.ref))
+})
+
+const sendTargets = computed(() =>
+  printers.value.filter((p) => p.enabled).map((p) => ({ id: p.printerId, name: p.name }))
+)
+
+const draggingRef = ref<string | null>(null)
+const draggingSent = computed(
+  () => !!draggingRef.value && readyQueueEntries.value.some((e) => e.ref === draggingRef.value && e.sentToPrinterId)
+)
+const sendingRef = ref<string | null>(null)
+
+/** Records (or with null, clears) the printer a unit was sent to from the slicer; shows it at once */
+async function markSent(unitRef: string, printerId: number | null) {
+  draggingRef.value = null
+  const unit = webOrders.value.flatMap((o) => o.units).find((u) => u.ref === unitRef)
+  if (!unit) return
+  const before = unit.sentToPrinterId ?? null
+  if (before === printerId) return
+  unit.sentToPrinterId = printerId
+  sendingRef.value = unitRef
+  try {
+    await HeartfeltService.setSentTo(unitRef, printerId)
+    // The printer it went to needs no other suggestion, and the unit is no one else's next print
+    nextPrintsAt = 0
+    void loadNextPrints()
+  } catch {
+    unit.sentToPrinterId = before
+    showActionError(
+      printerId === null ? `Could not put ${unitRef} back in Up next` : `Could not mark ${unitRef} as sent`
+    )
+  } finally {
+    sendingRef.value = null
+  }
+}
 
 /** Unit ref → the printer the Print next suggestion lines it up for */
 const assignedTo = computed(() => {
@@ -1045,7 +1110,11 @@ function cardProps(p: LivePrinter) {
     suggestionImage: s ? unitImages[s.ref] || undefined : undefined,
     busy: !!controlBusy[p.printerId],
     downloading: !!s && downloading.value === s.ref,
-    canViewPrinter: !!printerStore.printer(p.printerId)
+    canViewPrinter: !!printerStore.printer(p.printerId),
+    sent: sentByPrinter.value.get(p.printerId) ?? [],
+    sentImages: unitImages,
+    sentBusy: sendingRef.value,
+    dragging: !!draggingRef.value
   }
 }
 
@@ -1061,7 +1130,11 @@ function cardEvents(p: LivePrinter) {
     download: () => {
       const s = suggestionFor(p)
       if (s) void downloadFile(s)
-    }
+    },
+    'drop-unit': (unitRef: string) => void markSent(unitRef, p.printerId),
+    unsend: (unitRef: string) => void markSent(unitRef, null),
+    'unit-drag-start': (unitRef: string) => (draggingRef.value = unitRef),
+    'unit-drag-end': () => (draggingRef.value = null)
   }
 }
 

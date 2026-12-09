@@ -75,4 +75,12 @@ describe('readyQueue', () => {
       ['ORD-0001-7', false, false]
     ])
   })
+
+  it('keeps the printer a unit was sent to from the slicer, in its place in line', () => {
+    const q = readyQueue([order('0001', [unit('ORD-0001-1', { sentToPrinterId: 4 }), unit('ORD-0001-2')])], new Set())
+    expect(q.map((e) => [e.ref, e.sentToPrinterId])).toEqual([
+      ['ORD-0001-1', 4],
+      ['ORD-0001-2', null]
+    ])
+  })
 })

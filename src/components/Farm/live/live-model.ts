@@ -369,6 +369,22 @@ export interface ReadyQueueEntry {
   colours: number
   /** Printed before and failed: this one is a reprint */
   reprint: boolean
+  /** The printer it was sent to from the slicer (dropped on that printer's Live card), until it starts */
+  sentToPrinterId: number | null
+}
+
+/** Drag-and-drop payload type for a Ready to Print unit (the value is its ref) */
+export const UNIT_DRAG_TYPE = 'application/x-farm-unit'
+
+export function isUnitDrag(e: DragEvent): boolean {
+  return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes(UNIT_DRAG_TYPE)
+}
+
+export function startUnitDrag(e: DragEvent, ref: string) {
+  if (!e.dataTransfer) return
+  e.dataTransfer.setData(UNIT_DRAG_TYPE, ref)
+  e.dataTransfer.setData('text/plain', ref)
+  e.dataTransfer.effectAllowed = 'move'
 }
 
 const ACTIVE_JOB = ['QUEUED', 'PRINTING', 'PAUSED']
@@ -401,6 +417,7 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         routeProblem: u.route?.problem ?? null,
         colours: u.route?.colours ?? u.colourCount ?? 0,
         reprint: u.printStatus === 'failed',
+        sentToPrinterId: u.sentToPrinterId ?? null,
         paidAt: o.paidAt ?? '',
         seq: u.labelSeq ?? Number(u.ref.split('-').pop())
       })

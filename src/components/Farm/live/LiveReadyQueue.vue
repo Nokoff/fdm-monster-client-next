@@ -1,7 +1,12 @@
 <template>
   <section
     class="lv-rq"
+    :class="{ 'is-drop-ready': canUnsendHere, 'is-drop-over': canUnsendHere && dropOver }"
     aria-label="Ready to print queue"
+    @dragenter="onDragOver"
+    @dragover="onDragOver"
+    @dragleave="onDragLeave"
+    @drop="onDrop"
   >
     <header class="lv-rq-head">
       <h2 class="lv-rq-title">Up next: Ready to Print</h2>
@@ -10,7 +15,12 @@
       <span
         v-if="!wall"
         class="lv-rq-hint"
-      >In the website's order: express, then ship-by date</span>
+      >In the website's order: express, then ship-by date.
+        Sent one from the slicer? Drag it onto that printer. The bulb suggests the best one.</span>
+      <span
+        v-if="canUnsendHere"
+        class="lv-rq-drop-hint"
+      >Drop here to put it back</span>
     </header>
 
     <div
@@ -26,13 +36,26 @@
         v-for="(e, i) in shown"
         :key="e.ref"
         class="lv-rq-row"
+        :class="{ 'is-draggable': !wall, 'is-dragging': draggingRef === e.ref }"
+        :draggable="!wall ? 'true' : undefined"
+        :title="!wall ? 'Drag onto the printer you sent it to from the slicer' : undefined"
+        @dragstart="onDragStart($event, e.ref)"
+        @dragend="emit('drag-end')"
       >
+        <v-icon
+          v-if="!wall"
+          class="lv-rq-grip"
+          icon="drag_indicator"
+          size="16"
+          aria-hidden="true"
+        />
         <span class="lv-rq-pos">{{ i + 1 }}</span>
         <img
           v-if="images[e.ref]"
           :src="images[e.ref]"
           :alt="e.itemName ?? e.ref"
           class="lv-rq-img"
+          draggable="false"
         />
         <span
           v-else
@@ -75,9 +98,15 @@
               v-if="assignedTo[e.ref]"
               class="lv-rq-meta is-next"
             >Next on {{ assignedTo[e.ref] }}</span>
+            <span
+              v-if="bestFor(e.ref) && bestFor(e.ref) !== assignedTo[e.ref]"
+              class="lv-rq-meta is-best"
+              title="The printer Suggest ranked first"
+            >Suggested: {{ bestFor(e.ref) }}</span>
             <LiveStatusBadge
               v-if="e.routeProblem"
               :label="e.routeProblem"
+              :title="e.routeProblem"
               tone="red"
               icon="report"
             />
@@ -111,6 +140,78 @@
             title="Open this unit on the website (needs a website sign-in)"
             :aria-label="`Open ${e.ref} on the website`"
           />
+          <v-menu
+            location="bottom end"
+            :close-on-content-click="false"
+            @update:model-value="(open: boolean) => open && void loadSuggestions(e.ref)"
+          >
+            <template #activator="{ props: menu }">
+              <v-btn
+                v-bind="menu"
+                size="small"
+                variant="text"
+                prepend-icon="lightbulb"
+                :loading="busy === e.ref"
+                :disabled="!printers.length"
+                title="Which printer suits it best, from the colours loaded and when each is free. Pick one once you've sent it from the slicer."
+                :aria-label="`Suggest a printer for ${e.ref}`"
+              ><span class="lv-rq-btn-text">Suggest</span></v-btn>
+            </template>
+            <v-card
+              class="lv-sg"
+              width="380"
+            >
+              <div class="lv-sg-head">
+                <div class="lv-sg-title">Best printer for #{{ e.orderNumber }} {{ shortUnit(e.ref) }}</div>
+                <div class="lv-sg-sub">Fewest spool swaps first, then the soonest free. Units already sent to a
+                  printer count as time before it is free.</div>
+              </div>
+              <v-progress-linear
+                v-if="suggesting[e.ref] === 'loading'"
+                indeterminate
+                color="primary"
+              />
+              <div
+                v-else-if="suggesting[e.ref] === 'error'"
+                class="lv-sg-empty"
+              >Could not rank the printers. Try again in a moment.</div>
+              <v-list
+                v-else
+                density="compact"
+                class="lv-sg-list"
+              >
+                <v-list-item
+                  v-for="(s, i) in suggestionsFor(e.ref)"
+                  :key="s.printerId"
+                  :class="{ 'is-unsuitable': !s.suitable, 'is-best': s.suitable && i === 0 }"
+                  :title="s.name"
+                  :subtitle="shownReasons(s)"
+                  lines="two"
+                  @click="pick(e.ref, s.printerId)"
+                >
+                  <template #prepend>
+                    <v-icon
+                      :icon="!s.suitable ? 'block' : i === 0 ? 'star' : 'print'"
+                      :color="!s.suitable ? undefined : i === 0 ? 'success' : undefined"
+                      size="18"
+                    />
+                  </template>
+                  <template #append>
+                    <span
+                      v-for="m in s.missing"
+                      :key="m.color"
+                      class="lv-sg-swatch"
+                      :style="{ background: m.color }"
+                      :title="`Load ${m.paletteName ?? m.color}`"
+                    />
+                    <span class="lv-sg-pick">Sent here</span>
+                  </template>
+                </v-list-item>
+              </v-list>
+              <div class="lv-sg-foot">Click a printer once you've sent the file to it from the slicer, or drag the
+                card onto that printer.</div>
+            </v-card>
+          </v-menu>
           <v-btn
             size="small"
             variant="tonal"
@@ -141,9 +242,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { HeartfeltService, type PrinterSuggestion } from '@/backend/heartfelt.service'
 import LiveStatusBadge from './LiveStatusBadge.vue'
-import { fileStateText, shortUnit, type ReadyQueueEntry } from './live-model'
+import {
+  fileStateText,
+  isUnitDrag,
+  shortUnit,
+  startUnitDrag,
+  UNIT_DRAG_TYPE,
+  type ReadyQueueEntry
+} from './live-model'
 
 const props = defineProps<{
   entries: ReadyQueueEntry[]
@@ -152,9 +261,90 @@ const props = defineProps<{
   images: Record<string, string>
   downloading: string | null
   wall?: boolean
+  /** Printers a unit can be marked as sent to */
+  printers: { id: number; name: string }[]
+  /** Ref of the unit being dragged, if any */
+  draggingRef?: string | null
+  /** Whether the unit being dragged is one already sent to a printer (it can be dropped back here) */
+  draggingSent?: boolean
+  /** Ref of the unit being saved */
+  busy?: string | null
 }>()
 
-const emit = defineEmits<{ download: [ref: string] }>()
+const emit = defineEmits<{
+  download: [ref: string]
+  send: [ref: string, printerId: number]
+  unsend: [ref: string]
+  'drag-start': [ref: string]
+  'drag-end': []
+}>()
+
+function onDragStart(e: DragEvent, unitRef: string) {
+  if (props.wall) return
+  startUnitDrag(e, unitRef)
+  emit('drag-start', unitRef)
+}
+
+// ---- Suggest: printers ranked for one unit ----
+const suggestions = reactive<Record<string, PrinterSuggestion[]>>({})
+const suggesting = reactive<Record<string, 'loading' | 'error' | 'done'>>({})
+
+async function loadSuggestions(unitRef: string) {
+  // Asked again each time the menu opens: printers finish and spools change
+  suggesting[unitRef] = 'loading'
+  try {
+    suggestions[unitRef] = await HeartfeltService.suggestions(unitRef)
+    suggesting[unitRef] = 'done'
+  } catch {
+    suggesting[unitRef] = 'error'
+  }
+}
+
+/** Ranked printers, only those that can be picked (enabled ones on this page) */
+function suggestionsFor(unitRef: string) {
+  const ids = new Set(props.printers.map((p) => p.id))
+  return (suggestions[unitRef] ?? []).filter((s) => ids.has(s.printerId))
+}
+
+/** Name of the printer ranked first, once Suggest has been opened for this unit */
+function bestFor(unitRef: string): string | null {
+  const [best] = suggestionsFor(unitRef)
+  return best?.suitable ? best.name : null
+}
+
+/** The reasons worth reading: "Sliced for …" is the same for every printer that fits */
+function shownReasons(s: PrinterSuggestion) {
+  return s.reasons.filter((r) => !s.suitable || !r.startsWith('Sliced for ')).join(' · ')
+}
+
+function pick(unitRef: string, printerId: number) {
+  emit('send', unitRef, printerId)
+}
+
+// ---- Drop a sent unit back here to undo ----
+const dropOver = ref(false)
+const canUnsendHere = computed(() => !props.wall && !!props.draggingRef && !!props.draggingSent)
+
+function onDragOver(e: DragEvent) {
+  if (!canUnsendHere.value || !isUnitDrag(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dropOver.value = true
+}
+
+function onDragLeave(e: DragEvent) {
+  const to = e.relatedTarget as Node | null
+  if (!to || !(e.currentTarget as HTMLElement).contains(to)) dropOver.value = false
+}
+
+function onDrop(e: DragEvent) {
+  const wasOver = dropOver.value
+  dropOver.value = false
+  if (!canUnsendHere.value || !isUnitDrag(e)) return
+  e.preventDefault()
+  const unitRef = e.dataTransfer?.getData(UNIT_DRAG_TYPE)
+  if (unitRef && wasOver) emit('unsend', unitRef)
+}
 
 const expanded = ref(false)
 const limit = computed(() => (props.wall ? 8 : 10))
@@ -206,7 +396,57 @@ const shown = computed(() => (expanded.value && !props.wall ? props.entries : pr
   gap: 6px 12px;
 }
 
+.lv-rq.is-drop-ready {
+  outline: 2px dashed color-mix(in srgb, var(--lv-blue) 55%, transparent);
+  outline-offset: -2px;
+}
+
+.lv-rq.is-drop-ready > * {
+  pointer-events: none;
+}
+
+.lv-rq.is-drop-over {
+  outline: 3px solid var(--lv-blue);
+  background: color-mix(in srgb, var(--lv-blue) 8%, var(--lv-surface));
+}
+
+.lv-rq-drop-hint {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--lv-blue);
+}
+
+.lv-rq-row.is-draggable {
+  cursor: grab;
+}
+
+.lv-rq-row.is-draggable:hover {
+  border-color: var(--lv-border-strong);
+}
+
+.lv-rq-row.is-dragging {
+  opacity: 0.45;
+}
+
+.lv-rq-grip {
+  flex: none;
+  margin: 0 -6px 0 -4px;
+  color: var(--lv-text-3);
+}
+
+/* On a narrow card the buttons keep only their icons, so the name has room */
+@container (max-width: 470px) {
+  .lv-rq-btn-text {
+    display: none;
+  }
+
+  .lv-rq-actions :deep(.v-btn__prepend) {
+    margin-inline: 0;
+  }
+}
+
 .lv-rq-row {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -267,6 +507,17 @@ const shown = computed(() => (expanded.value && !props.wall ? props.entries : pr
   margin-top: 3px;
 }
 
+/* A long tag (e.g. why a unit cannot go yet) is cut short instead of running under the buttons */
+.lv-rq-badges :deep(.lv-badge) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.lv-rq-badges :deep(.lv-badge > span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .lv-rq-meta {
   font-size: 0.72rem;
   color: var(--lv-text-2);
@@ -281,6 +532,76 @@ const shown = computed(() => (expanded.value && !props.wall ? props.entries : pr
 .lv-rq-meta.is-next {
   color: var(--lv-blue);
   font-weight: 600;
+}
+
+.lv-rq-meta.is-best {
+  color: var(--lv-green);
+  font-weight: 600;
+}
+
+.lv-sg-head {
+  padding: 10px 14px 6px;
+}
+
+.lv-sg-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.lv-sg-sub,
+.lv-sg-foot,
+.lv-sg-empty {
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+
+.lv-sg-empty {
+  padding: 8px 14px;
+}
+
+.lv-sg-foot {
+  padding: 4px 14px 10px;
+}
+
+.lv-sg-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.lv-sg-list :deep(.v-list-item-subtitle) {
+  white-space: normal;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.lv-sg-list .is-best :deep(.v-list-item-title) {
+  font-weight: 600;
+}
+
+.lv-sg-list .is-unsuitable {
+  opacity: 0.55;
+}
+
+.lv-sg-swatch {
+  width: 12px;
+  height: 12px;
+  margin-left: 3px;
+  border-radius: 3px;
+  border: 1px solid rgba(127, 127, 127, 0.6);
+}
+
+.lv-sg-pick {
+  margin-left: 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  color: rgb(var(--v-theme-primary));
+}
+
+.lv-sg-list :deep(.v-list-item:hover) .lv-sg-pick,
+.lv-sg-list :deep(.v-list-item:focus-visible) .lv-sg-pick {
+  opacity: 1;
 }
 
 .lv-rq-actions {
