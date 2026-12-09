@@ -83,6 +83,18 @@ export interface HeartfeltUnit {
   printStartStage: string | null
   earlyPrint: HeartfeltEarlyPrint | null
   warnings: HeartfeltUnitWarning[]
+  /** Which printer model its colour count sends it to (set in the server's colour routing table) */
+  route?: HeartfeltUnitRoute
+}
+
+export interface HeartfeltUnitRoute {
+  /** Colours the print uses: from the file when read, else the website's colour count */
+  colours: number | null
+  printerModel: string | null
+  /** Short printer name, e.g. "Snapmaker U1" */
+  label: string | null
+  /** Why it cannot go there, e.g. sliced for another printer */
+  problem: string | null
 }
 
 /** The newest print status event sent (or waiting to be sent) to the website for a unit */

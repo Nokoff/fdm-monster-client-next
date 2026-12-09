@@ -1,5 +1,5 @@
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
-import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
+import type { HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion } from '@/backend/heartfelt.service'
 
 /**
  * Display logic for the Live page, kept apart from the components so the cards, the overview strip and the alert
@@ -343,4 +343,97 @@ export function splitTemperatures(p: LivePrinter) {
 
 export function tempText(t: { name: string; current: number | null; target: number | null }) {
   return `${t.name} ${t.current ?? '–'}°${t.target ? ` / ${t.target}°` : ''}`
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ready-to-print queue (website units waiting for a printer)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A website unit at Ready to Print that is not printed, queued or on a printer yet */
+export interface ReadyQueueEntry {
+  ref: string
+  orderNumber: string
+  customerName: string
+  itemName: string | null
+  shipBy: string | null
+  express: boolean
+  operationsUrl: string | null
+  /** The farm has downloaded the 3MF, so it can be downloaded from here */
+  fileReady: boolean
+  fileState: HeartfeltUnit['fileState']
+  needsSlicing: boolean
+  /** Printer the colour count sends it to, e.g. "Snapmaker U1" */
+  goesTo: string | null
+  /** Why it cannot go there yet, e.g. sliced for another printer */
+  routeProblem: string | null
+  colours: number
+  /** Printed before and failed: this one is a reprint */
+  reprint: boolean
+}
+
+const ACTIVE_JOB = ['QUEUED', 'PRINTING', 'PAUSED']
+
+/**
+ * The units the website says are Ready to Print, in the order they should go: express first, then the earliest
+ * ship-by date, then the order paid first, then the unit's place in the order. Units already printed, in the
+ * farm queue or on a printer are left out.
+ */
+export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): ReadyQueueEntry[] {
+  const rows: (ReadyQueueEntry & { paidAt: string; seq: number })[] = []
+  for (const o of orders) {
+    if (o.status !== 'paid') continue
+    for (const u of o.units) {
+      if (u.removed || u.stage !== 'ready_for_print') continue
+      if (u.printStatus === 'printed' || u.printStatus === 'printing') continue
+      if (ACTIVE_JOB.includes(u.jobStatus ?? '') || onPrinter.has(u.ref)) continue
+      rows.push({
+        ref: u.ref,
+        orderNumber: o.number,
+        customerName: o.customerName,
+        itemName: u.itemName,
+        shipBy: o.shipBy,
+        express: o.priority === 'express',
+        operationsUrl: u.operationsUrl,
+        fileReady: u.fileState === 'ready' && !!u.fileStorageId,
+        fileState: u.fileState,
+        needsSlicing: u.printFile?.kind === 'project',
+        goesTo: u.route?.label ?? null,
+        routeProblem: u.route?.problem ?? null,
+        colours: u.route?.colours ?? u.colourCount ?? 0,
+        reprint: u.printStatus === 'failed',
+        paidAt: o.paidAt ?? '',
+        seq: u.labelSeq ?? Number(u.ref.split('-').pop())
+      })
+    }
+  }
+  rows.sort(
+    (a, b) =>
+      Number(b.express) - Number(a.express) ||
+      (a.shipBy ?? '9999').localeCompare(b.shipBy ?? '9999') ||
+      a.paidAt.localeCompare(b.paidAt) ||
+      a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true }) ||
+      a.seq - b.seq
+  )
+  return rows.map(({ paidAt: _p, seq: _s, ...r }) => r)
+}
+
+/** Why a queued unit's 3MF cannot be downloaded yet, in plain words */
+export function fileStateText(state: HeartfeltUnit['fileState']): string {
+  switch (state) {
+    case 'ready':
+      return 'File ready'
+    case 'pending':
+    case 'awaiting_checksum':
+      return 'Downloading from the website'
+    case 'not_approved':
+      return 'File not approved yet'
+    case 'stale':
+      return 'Newer file on the website'
+    case 'error':
+      return 'Download failed'
+    case 'print_fix':
+      return 'Sent back for a print fix'
+    default:
+      return 'No file yet'
+  }
 }

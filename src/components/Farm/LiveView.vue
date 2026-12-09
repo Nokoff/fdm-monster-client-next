@@ -256,6 +256,17 @@
       >Show all</v-btn>
     </div>
 
+    <!-- Website units at Ready to Print, in the order to print them -->
+    <LiveReadyQueue
+      v-if="readyQueueAvailable"
+      :entries="readyQueueEntries"
+      :assigned-to="assignedTo"
+      :images="unitImages"
+      :downloading="downloading"
+      :wall="wall"
+      @download="downloadRef"
+    />
+
     <!-- Enlarged camera -->
     <v-dialog
       :model-value="enlargeId !== null"
@@ -336,7 +347,7 @@ import { useDisplay } from 'vuetify'
 import { FarmService, type LivePrinter, type PowerLossResumeStatus } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
 import { PrintersService } from '@/backend'
-import { HeartfeltService, type NextPrintSuggestion } from '@/backend/heartfelt.service'
+import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 import { useGlobalQueueQuery } from '@/queries/global-queue.query'
 import { usePrinterStore } from '@/store/printer.store'
 import { useFileExplorer } from '@/shared/file-explorer.composable'
@@ -344,6 +355,7 @@ import { getPrinterTypeName } from '@/shared/printer-types.constants'
 import LiveOverviewStrip from './live/LiveOverviewStrip.vue'
 import LiveAlertPanel from './live/LiveAlertPanel.vue'
 import LivePrinterCard from './live/LivePrinterCard.vue'
+import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import {
   alertsFor,
   cleanFileName,
@@ -351,6 +363,7 @@ import {
   displayStatus,
   duration,
   SEVERITY_RANK,
+  readyQueue,
   worstSeverity,
   type LiveAlert
 } from './live/live-model'
@@ -462,6 +475,7 @@ async function poll() {
     }
     trackAlerts()
     void loadNextPrints()
+    void loadReadyQueue()
     void loadPowerLoss()
   } catch {
     pollError.value = 'Server not reachable'
@@ -530,15 +544,17 @@ async function loadNextPrints() {
 }
 
 function loadUnitImages() {
-  for (const s of Object.values(nextPrints.value).flatMap((list) => list.slice(0, 1))) {
-    if (s.ref in unitImages) continue
-    unitImages[s.ref] = ''
-    HeartfeltService.thumbnailUrl(s.ref)
-      .then((url) => (unitImages[s.ref] = url))
-      .catch(() => {
-        // no picture in this file
-      })
-  }
+  for (const s of Object.values(nextPrints.value).flatMap((list) => list.slice(0, 1))) loadUnitImage(s.ref)
+}
+
+function loadUnitImage(ref: string) {
+  if (ref in unitImages) return
+  unitImages[ref] = ''
+  HeartfeltService.thumbnailUrl(ref)
+    .then((url) => (unitImages[ref] = url))
+    .catch(() => {
+      // no picture in this file (or not downloaded yet)
+    })
 }
 
 function suggestionFor(p: LivePrinter) {
@@ -546,15 +562,55 @@ function suggestionFor(p: LivePrinter) {
 }
 
 async function downloadFile(s: NextPrintSuggestion) {
-  downloading.value = s.ref
+  await downloadRef(s.ref)
+}
+
+async function downloadRef(ref: string) {
+  downloading.value = ref
   try {
-    await HeartfeltService.downloadFile(s.ref)
+    await HeartfeltService.downloadFile(ref)
   } catch {
-    showActionError(`Could not download the 3MF for ${s.ref}`)
+    showActionError(`Could not download the 3MF for ${ref}`)
   } finally {
     downloading.value = null
   }
 }
+
+// ---- Ready-to-print queue: the website's units waiting for a printer --------------------------------------
+
+const webOrders = ref<HeartfeltOrder[]>([])
+const readyQueueAvailable = ref(false)
+let webOrdersAt = 0
+
+async function loadReadyQueue() {
+  if (Date.now() - webOrdersAt < 20_000) return
+  webOrdersAt = Date.now()
+  try {
+    webOrders.value = await HeartfeltService.orders(true)
+    readyQueueAvailable.value = true
+    // Only downloaded files have a picture; the rest are tried again once their file is in
+    for (const e of readyQueueEntries.value.slice(0, 30)) if (e.fileReady) loadUnitImage(e.ref)
+  } catch {
+    // website integration not configured or unreachable: no queue
+    readyQueueAvailable.value = false
+  }
+}
+
+const readyQueueEntries = computed(() => {
+  const onPrinter = new Set(printers.value.flatMap((p) => p.order?.units.map((u) => u.ref) ?? []))
+  return readyQueue(webOrders.value, onPrinter)
+})
+
+/** Unit ref → the printer the Print next suggestion lines it up for */
+const assignedTo = computed(() => {
+  const names = new Map(printers.value.map((p) => [p.printerId, p.name]))
+  const out: Record<string, string> = {}
+  for (const [id, list] of Object.entries(nextPrints.value)) {
+    const s = list[0]
+    if (s) out[s.ref] = names.get(Number(id)) ?? `printer ${id}`
+  }
+  return out
+})
 
 // ---------------------------------------------------------------------------------------------------------------
 // Alerts

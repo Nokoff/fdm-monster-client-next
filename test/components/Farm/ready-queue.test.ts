@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import type { HeartfeltOrder, HeartfeltUnit } from '@/backend/heartfelt.service'
+import { readyQueue } from '@/components/Farm/live/live-model'
+
+// Made-up orders only
+function unit(ref: string, over: Partial<HeartfeltUnit> = {}): HeartfeltUnit {
+  return {
+    ref,
+    labelSeq: Number(ref.split('-').pop()),
+    stage: 'ready_for_print',
+    removed: false,
+    fileState: 'ready',
+    fileStorageId: 'f1',
+    printFile: { name: 'x.gcode.3mf', version: 1, approved: true, kind: 'sliced', printer_model: 'Test Printer' },
+    filaments: [],
+    printerModel: 'Test Printer',
+    jobStatus: null,
+    printStatus: null,
+    itemName: 'Figurine',
+    operationsUrl: null,
+    ...over
+  } as HeartfeltUnit
+}
+
+function order(number: string, units: HeartfeltUnit[], over: Partial<HeartfeltOrder> = {}): HeartfeltOrder {
+  return {
+    id: `o_${number}`,
+    number,
+    status: 'paid',
+    customerName: 'Test Customer',
+    paidAt: '2026-12-01T08:00:00Z',
+    shipBy: '2026-12-20',
+    priority: 'standard',
+    units,
+    ...over
+  } as HeartfeltOrder
+}
+
+describe('readyQueue', () => {
+  it('puts express first, then earliest ship-by, then paid first, then unit order', () => {
+    const q = readyQueue(
+      [
+        order('0001', [unit('ORD-0001-2'), unit('ORD-0001-1')], { shipBy: '2026-12-15' }),
+        order('0002', [unit('ORD-0002-1')], { shipBy: '2026-12-25', priority: 'express' }),
+        order('0003', [unit('ORD-0003-1')], { shipBy: '2026-12-15', paidAt: '2026-11-30T08:00:00Z' })
+      ],
+      new Set()
+    )
+    expect(q.map((e) => e.ref)).toEqual(['ORD-0002-1', 'ORD-0003-1', 'ORD-0001-1', 'ORD-0001-2'])
+    expect(q[0].express).toBe(true)
+  })
+
+  it('leaves out units not ready, printed, queued, on a printer, removed or in cancelled orders', () => {
+    const q = readyQueue(
+      [
+        order('0001', [
+          unit('ORD-0001-1', { stage: 'awaiting_approval' }),
+          unit('ORD-0001-2', { printStatus: 'printed' }),
+          unit('ORD-0001-3', { jobStatus: 'QUEUED' }),
+          unit('ORD-0001-4'),
+          unit('ORD-0001-5', { removed: true }),
+          unit('ORD-0001-6', {
+            printStatus: 'failed',
+            route: { colours: 3, printerModel: 'Snapmaker U1', label: 'Snapmaker U1', problem: null }
+          }),
+          unit('ORD-0001-7', { fileState: 'pending', fileStorageId: null })
+        ]),
+        order('0002', [unit('ORD-0002-1')], { status: 'cancelled' })
+      ],
+      new Set(['ORD-0001-4'])
+    )
+    expect(q[0]).toMatchObject({ goesTo: 'Snapmaker U1', routeProblem: null, colours: 3 })
+    expect(q.map((e) => [e.ref, e.reprint, e.fileReady])).toEqual([
+      ['ORD-0001-6', true, true],
+      ['ORD-0001-7', false, false]
+    ])
+  })
+})
