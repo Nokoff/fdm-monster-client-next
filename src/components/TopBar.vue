@@ -34,7 +34,19 @@
 
     <QueueMenu />
 
-    <PrintJobsMenu />
+    <!-- The Live page is the one place that shows what's printing -->
+    <v-tooltip location="bottom" text="What's printing now">
+      <template #activator="{ props }">
+        <v-btn
+          v-bind="props"
+          :to="{ name: RouteNames.Live }"
+          variant="tonal"
+        >
+          <v-icon>mdi:mdi-monitor-dashboard</v-icon>
+          <span class="d-none d-lg-inline ml-2">Live</span>
+        </v-btn>
+      </template>
+    </v-tooltip>
 
     <v-menu
       v-if="authStore.hasAuthToken && !authStore.isLoginExpired"
@@ -110,7 +122,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useIntervalFn } from '@vueuse/core'
 import PrinterStatusMenu from '@/components/Generic/PrinterStatusMenu.vue'
 import QueueMenu from '@/components/Generic/QueueMenu.vue'
-import PrintJobsMenu from '@/components/Generic/PrintJobsMenu.vue'
+import { RouteNames } from '@/router/route-names'
 import { useAuthStore } from '@/store/auth.store'
 import { useProfileStore } from '@/store/profile.store'
 import { routeToLogin } from '@/router/utils'
