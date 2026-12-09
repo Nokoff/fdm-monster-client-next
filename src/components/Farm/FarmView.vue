@@ -108,17 +108,6 @@
               @update:model-value="(v) => updatePrinter(printer, { autoDispatch: !!v })"
             />
 
-            <v-switch
-              :model-value="printer.singleColour"
-              color="primary"
-              label="Single colour only"
-              density="compact"
-              hide-details="auto"
-              hint="Never offered multi-colour prints, even with an AMS fitted"
-              persistent-hint
-              @update:model-value="(v) => updatePrinter(printer, { singleColour: !!v })"
-            />
-
             <v-combobox
               :model-value="printer.printerModel ?? ''"
               :items="modelSuggestions"
@@ -132,6 +121,37 @@
               persistent-hint
               @update:model-value="(v) => onModelInput(printer, v)"
             />
+
+            <div class="d-flex align-start ga-2 mt-3">
+              <v-text-field
+                :model-value="printer.minColours ?? ''"
+                type="number"
+                min="1"
+                max="64"
+                label="Colours from"
+                placeholder="any"
+                density="compact"
+                variant="outlined"
+                hide-details
+                @update:model-value="(v) => onColoursInput(printer, 'minColours', v)"
+              />
+              <v-text-field
+                :model-value="printer.maxColours ?? ''"
+                type="number"
+                min="1"
+                max="64"
+                label="to"
+                placeholder="any"
+                density="compact"
+                variant="outlined"
+                hide-details
+                @update:model-value="(v) => onColoursInput(printer, 'maxColours', v)"
+              />
+            </div>
+            <div class="text-caption text-medium-emphasis mt-1">
+              Prints using this many colours go to this printer, e.g. 1 to 1 for a single-colour P1S, 2 to 4 for a
+              Snapmaker U1. Leave a box empty for no limit.
+            </div>
 
             <div class="text-caption text-medium-emphasis mt-3">
               {{ printer.queuedJobs }} in own queue · {{ printer.matchingPoolJobs }} matching in pool
@@ -261,7 +281,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { FarmPoolJob, FarmPrinterStatus, FarmService } from '@/backend/farm.service'
+import { FarmPoolJob, FarmPrinterSettings, FarmPrinterStatus, FarmService } from '@/backend/farm.service'
 import { FileMetadata, FileStorageService } from '@/backend/file-storage.service'
 import { useSnackbar } from '@/shared/snackbar.composable'
 
@@ -275,6 +295,7 @@ const dispatching = ref(false)
 const busyAction = ref<string | null>(null)
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 const modelTimers = new Map<number, ReturnType<typeof setTimeout>>()
+const colourTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 const modelSuggestions = ['Bambu Lab P1S', 'Bambu Lab P1P', 'Bambu Lab A1', 'Bambu Lab X1 Carbon', 'Snapmaker U1']
 
@@ -370,10 +391,26 @@ async function setBedClear(printer: FarmPrinterStatus, clear: boolean) {
 
 async function updatePrinter(
   printer: FarmPrinterStatus,
-  settings: { autoDispatch?: boolean; singleColour?: boolean; printerModel?: string | null }
+  settings: FarmPrinterSettings
 ) {
-  await FarmService.updatePrinter(printer.printerId, settings)
+  try {
+    await FarmService.updatePrinter(printer.printerId, settings)
+  } catch {
+    snackbar.error(`Could not save the settings of ${printer.name}`, 'Check that the colour range runs from low to high')
+  }
   await load()
+}
+
+/** Saves a colour range box shortly after typing stops; an empty box means no limit */
+function onColoursInput(printer: FarmPrinterStatus, field: 'minColours' | 'maxColours', value: unknown) {
+  const n = Number(value)
+  const colours = value === '' || value === null || !Number.isFinite(n) || n < 1 ? null : Math.min(64, Math.round(n))
+  const key = `${printer.printerId}-${field}`
+  clearTimeout(colourTimers.get(key))
+  colourTimers.set(
+    key,
+    setTimeout(() => updatePrinter(printer, { [field]: colours }), 700)
+  )
 }
 
 function onModelInput(printer: FarmPrinterStatus, value: unknown) {
@@ -429,5 +466,6 @@ onMounted(async () => {
 onUnmounted(() => {
   clearInterval(refreshTimer)
   modelTimers.forEach((t) => clearTimeout(t))
+  colourTimers.forEach((t) => clearTimeout(t))
 })
 </script>

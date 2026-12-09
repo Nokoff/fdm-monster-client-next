@@ -83,15 +83,14 @@ export interface HeartfeltUnit {
   printStartStage: string | null
   earlyPrint: HeartfeltEarlyPrint | null
   warnings: HeartfeltUnitWarning[]
-  /** Which printer model its colour count sends it to (set in the server's colour routing table) */
+  /** Which printer models take its colour count (each printer's colour range on the Farm page) */
   route?: HeartfeltUnitRoute
 }
 
 export interface HeartfeltUnitRoute {
   /** Colours the print uses: from the file when read, else the website's colour count */
   colours: number | null
-  printerModel: string | null
-  /** Short printer name, e.g. "Snapmaker U1" */
+  /** Printer model(s) whose colour range covers it, e.g. "Snapmaker U1" */
   label: string | null
   /** Why it cannot go there, e.g. sliced for another printer */
   problem: string | null

@@ -11,14 +11,23 @@ export interface FarmPrinterStatus {
   busy: boolean
   bedClear: boolean
   autoDispatch: boolean
-  /** Only single-colour prints are offered to this printer */
-  singleColour: boolean
+  /** The fewest and most colours a print may use to go to this printer; null = no limit */
+  minColours: number | null
+  maxColours: number | null
   printerModel: string | null
   bedStateChangedAt: string | null
   bedStateReason: string | null
   queuedJobs: number
   matchingPoolJobs: number
   blockedReason: string | null
+}
+
+/** What the Farm page can change per printer */
+export interface FarmPrinterSettings {
+  autoDispatch?: boolean
+  minColours?: number | null
+  maxColours?: number | null
+  printerModel?: string | null
 }
 
 export interface FarmPoolJob {
@@ -135,7 +144,7 @@ export class FarmService extends BaseService {
 
   static async updatePrinter(
     printerId: number,
-    settings: { autoDispatch?: boolean; singleColour?: boolean; printerModel?: string | null }
+    settings: FarmPrinterSettings
   ) {
     return await this.put(`/api/v2/farm/printers/${printerId}`, settings)
   }

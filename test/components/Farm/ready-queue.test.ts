@@ -61,7 +61,7 @@ describe('readyQueue', () => {
           unit('ORD-0001-5', { removed: true }),
           unit('ORD-0001-6', {
             printStatus: 'failed',
-            route: { colours: 3, printerModel: 'Snapmaker U1', label: 'Snapmaker U1', problem: null }
+            route: { colours: 3, label: 'Snapmaker U1', problem: null }
           }),
           unit('ORD-0001-7', { fileState: 'pending', fileStorageId: null })
         ]),
