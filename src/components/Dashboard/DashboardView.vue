@@ -261,10 +261,10 @@
           <div class="mb-4">
             <div class="d-flex justify-space-between align-center mb-2">
               <span class="text-body-2">Success Rate (24h)</span>
-              <strong class="text-green">{{ successRate }}%</strong>
+              <strong :class="{ 'text-green': successRate !== null }">{{ successRate === null ? '—' : successRate + '%' }}</strong>
             </div>
             <v-progress-linear
-              :model-value="successRate"
+              :model-value="successRate ?? 0"
               color="success"
               height="8"
               rounded
@@ -394,10 +394,20 @@ const jobMetrics = computed(() => {
   return calculateJobPerformanceMetrics(recentJobs.value, 24)
 })
 
-const successRate = computed(() => jobMetrics.value.successRate)
-const activeJobs = computed(() => jobMetrics.value.activeJobs)
+// null = no finished jobs in the window (nothing to compute a rate from)
+const successRate = computed(() =>
+  jobMetrics.value.completedLast24h + jobMetrics.value.failedLast24h === 0
+    ? null
+    : jobMetrics.value.successRate
+)
+// Live printer state is the source of truth; job records can lag or be missing
+const activeJobs = computed(() => Math.max(printingCount.value, jobMetrics.value.activeJobs))
 const queueLength = computed(() => queueData.value?.totalJobs || 0)
-const avgPrintTime = computed(() => formatPrintTime(jobMetrics.value.averagePrintTimeHours))
+const avgPrintTime = computed(() =>
+  jobMetrics.value.averagePrintTimeHours > 0
+    ? formatPrintTime(jobMetrics.value.averagePrintTimeHours)
+    : '—'
+)
 
 // Navigation methods
 const goToPrinterGrid = () => {
