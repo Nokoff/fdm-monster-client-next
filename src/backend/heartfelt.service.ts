@@ -156,6 +156,8 @@ export interface PrinterSuggestion {
   freeInSeconds: number | null
   matchedColours: number
   neededColours: number
+  /** How many colours the print uses (the file's, or the website's count); 0 when unknown */
+  colours: number
   missing: { color: string; type: string | null; paletteName: string | null }[]
   reasons: string[]
   score: number
@@ -173,6 +175,8 @@ export interface NextPrintSuggestion {
   needsSlicing: boolean
   matchedColours: number
   neededColours: number
+  /** How many colours the print uses (the file's, or the website's count); 0 when unknown */
+  colours: number
   missing: { color: string; type: string | null; paletteName: string | null }[]
 }
 

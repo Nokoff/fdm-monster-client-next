@@ -287,7 +287,7 @@ export function readinessOf(s: NextPrintSuggestion): ReadinessBadge[] {
       icon: 'swap_horiz'
     })
   }
-  if (!s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
+  if (!s.colours && !s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
   if (!out.length) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
   return out
 }

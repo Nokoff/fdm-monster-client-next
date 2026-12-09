@@ -68,6 +68,10 @@
             class="lv-next-meta"
           >{{ suggestion.matchedColours }}/{{ suggestion.neededColours }} colours loaded</span>
           <span
+            v-else-if="!compact && suggestion.colours"
+            class="lv-next-meta"
+          >{{ suggestion.colours }} colour{{ suggestion.colours === 1 ? '' : 's' }}</span>
+          <span
             v-if="suggestion.shipBy"
             class="lv-next-meta"
           >Ship by {{ suggestion.shipBy }}</span>
