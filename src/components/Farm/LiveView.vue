@@ -45,6 +45,73 @@
         </div>
 
         <div
+          class="lv-plr"
+          :class="{ 'is-on': tangle.enabled }"
+          :title="tangleTitle"
+        >
+          <v-switch
+            :model-value="tangle.enabled"
+            :loading="tangleSaving"
+            :disabled="!tangleLoaded || tangleSaving"
+            color="success"
+            density="compact"
+            hide-details
+            inset
+            aria-label="Auto-resume false tangle alerts"
+            @update:model-value="setTangle(!!$event)"
+          />
+          <span class="lv-plr-label">Auto-resume tangle alerts</span>
+          <span class="lv-plr-heads">{{ tangleSummary }}</span>
+          <v-menu :close-on-content-click="false">
+            <template #activator="{ props: menu }">
+              <v-btn
+                v-bind="menu"
+                icon="tune"
+                size="x-small"
+                variant="text"
+                title="Choose the toolheads whose tangle alerts are false"
+                aria-label="Choose toolheads for tangle auto-resume"
+              />
+            </template>
+            <v-card
+              class="lv-view-menu"
+              min-width="300"
+            >
+              <div class="lv-menu-label">Resume tangle pauses on these toolheads</div>
+              <div
+                v-if="!tangle.printers.length"
+                class="lv-tangle-empty"
+              >No Klipper printers</div>
+              <div
+                v-for="tp in tangle.printers"
+                :key="tp.printerId"
+                class="lv-tangle-row"
+              >
+                <span class="lv-tangle-name">{{ tp.name }}</span>
+                <v-btn-toggle
+                  :model-value="tp.extruders"
+                  multiple
+                  density="compact"
+                  variant="outlined"
+                  divided
+                  :disabled="tangleSaving"
+                  @update:model-value="setTangleHeads(tp.printerId, $event)"
+                >
+                  <v-btn
+                    v-for="n in [0, 1, 2, 3]"
+                    :key="n"
+                    :value="n"
+                    size="small"
+                    :title="`Toolhead ${n + 1} on the printer (T${n}, extruder[${n}])`"
+                  >T{{ n }}</v-btn>
+                </v-btn-toggle>
+              </div>
+              <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+            </v-card>
+          </v-menu>
+        </div>
+
+        <div
           class="lv-filters"
           role="group"
           aria-label="Filter printers"
@@ -346,7 +413,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
-import { FarmService, type LivePrinter, type PowerLossResumeStatus } from '@/backend/farm.service'
+import { FarmService, type LivePrinter, type PowerLossResumeStatus, type TangleResumeStatus } from '@/backend/farm.service'
 import { resolveCameraStreamSrc, useCameraSources } from '@/shared/camera-source.composable'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
@@ -463,6 +530,54 @@ async function setPowerLoss(enabled: boolean) {
   }
 }
 
+// ---- auto-resume of false filament tangle alerts (farm-wide switch, toolheads per printer) -----------
+const tangle = ref<TangleResumeStatus>({ enabled: false, printers: [], events: [] })
+const tangleLoaded = ref(false)
+const tangleSaving = ref(false)
+const tangleSummary = computed(() => {
+  const chosen = tangle.value.printers.filter((p) => p.extruders.length)
+  if (!chosen.length) return '· no toolheads chosen'
+  return '· ' + chosen.map((p) => `${p.name} ${p.extruders.map((n) => `T${n}`).join('/')}`).join(', ')
+})
+const tangleTitle = computed(() => {
+  const head = tangle.value.enabled
+    ? 'On: a print paused by a filament tangle alert on a chosen toolhead is resumed 15 s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.'
+    : 'Off: prints paused by a tangle alert wait for you.'
+  const recent = tangle.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
+  return [head, ...recent].join('\n')
+})
+
+async function loadTangle() {
+  try {
+    tangle.value = await FarmService.getTangleResume()
+    tangleLoaded.value = true
+  } catch {
+    // keep the last known state
+  }
+}
+
+async function setTangle(enabled: boolean) {
+  tangleSaving.value = true
+  try {
+    tangle.value = await FarmService.setTangleResume(enabled)
+  } catch {
+    showActionError('Could not change auto-resume of tangle alerts')
+  } finally {
+    tangleSaving.value = false
+  }
+}
+
+async function setTangleHeads(printerId: number, extruders: number[]) {
+  tangleSaving.value = true
+  try {
+    tangle.value = await FarmService.setTangleResumeToolheads(printerId, extruders ?? [])
+  } catch {
+    showActionError('Could not save the toolheads for tangle auto-resume')
+  } finally {
+    tangleSaving.value = false
+  }
+}
+
 async function poll() {
   try {
     printers.value = await FarmService.listLive()
@@ -479,6 +594,7 @@ async function poll() {
     void loadNextPrints()
     void loadReadyQueue()
     void loadPowerLoss()
+    void loadTangle()
   } catch {
     pollError.value = 'Server not reachable'
   } finally {
@@ -1100,6 +1216,32 @@ onUnmounted(() => {
 
 .lv-plr :deep(.v-switch .v-selection-control) {
   min-height: 0;
+}
+
+.lv-plr-heads {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-tangle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0;
+}
+
+.lv-tangle-name {
+  font-size: 0.85rem;
+}
+
+.lv-tangle-empty,
+.lv-tangle-note {
+  font-size: 0.75rem;
+  color: var(--lv-text-2);
+  margin-top: 8px;
+  white-space: normal;
 }
 
 .lv-plr-last {

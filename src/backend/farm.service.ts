@@ -86,6 +86,13 @@ export interface PowerLossResumeStatus {
   events: PowerLossResumeEvent[]
 }
 
+export interface TangleResumeStatus {
+  enabled: boolean
+  /** Klipper printers and the toolhead indexes (extruder[N]) whose tangle alerts are auto-resumed */
+  printers: { printerId: number; name: string; extruders: number[] }[]
+  events: { at: string; printerId: number; printerName: string; action: 'resume' | 'gave-up'; message: string }[]
+}
+
 export type LiveState = 'printing' | 'paused' | 'idle' | 'complete' | 'cancelled' | 'error' | 'offline' | 'unknown'
 
 export interface LiveFilamentSlot {
@@ -195,6 +202,18 @@ export class FarmService extends BaseService {
 
   static async setPowerLossResume(enabled: boolean) {
     return await this.put<PowerLossResumeStatus>('/api/v2/farm/live/power-loss-resume', { enabled })
+  }
+
+  static async getTangleResume() {
+    return await this.get<TangleResumeStatus>('/api/v2/farm/live/tangle-resume')
+  }
+
+  static async setTangleResume(enabled: boolean) {
+    return await this.put<TangleResumeStatus>('/api/v2/farm/live/tangle-resume', { enabled })
+  }
+
+  static async setTangleResumeToolheads(printerId: number, extruders: number[]) {
+    return await this.put<TangleResumeStatus>(`/api/v2/farm/live/tangle-resume/printers/${printerId}`, { extruders })
   }
 
   static async listLive() {
