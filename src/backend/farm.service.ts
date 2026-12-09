@@ -216,8 +216,8 @@ export class FarmService extends BaseService {
     return await this.put<TangleResumeStatus>(`/api/v2/farm/live/tangle-resume/printers/${printerId}`, { extruders })
   }
 
-  static async listLive() {
-    return await this.get<LivePrinter[]>('/api/v2/farm/live')
+  static async listLive(timeoutMs?: number) {
+    return await this.get<LivePrinter[]>('/api/v2/farm/live', timeoutMs ? { timeout: timeoutMs } : undefined)
   }
 
   /** Thumbnail of the file being printed, as an object URL (the request needs the auth header) */

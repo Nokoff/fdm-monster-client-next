@@ -644,27 +644,55 @@ async function setTangleHeads(printerId: number, extruders: number[]) {
   }
 }
 
+/** A poll that takes longer than this is given up on, so one hung request can't freeze the page */
+const POLL_TIMEOUT_MS = 15_000
+let polling = false
+
 async function poll() {
+  // One poll at a time: a slow server must not collect a pile of requests
+  if (polling) return
+  polling = true
+  const startedAt = Date.now()
   try {
-    printers.value = await FarmService.listLive()
-    pollError.value = null
-    lastOkAt.value = Date.now()
-    for (const p of printers.value) {
-      if (p.camera && !resolvedCameras.has(p.camera.id)) {
-        resolvedCameras.add(p.camera.id)
-        void cameraSources.refresh({ id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' })
-      }
-      void updateThumbnail(p)
+    try {
+      printers.value = await FarmService.listLive(POLL_TIMEOUT_MS)
+      pollError.value = null
+      lastOkAt.value = Date.now()
+    } catch (e) {
+      console.warn('[LiveView] poll failed', e)
+      // The HTTP client hides timeouts behind a generic message, so tell them apart by how long it took
+      pollError.value = Date.now() - startedAt >= POLL_TIMEOUT_MS - 500 ? 'Server too slow to answer' : 'Server not reachable'
+      return
+    } finally {
+      loaded.value = true
     }
-    trackAlerts()
-    void loadNextPrints()
-    void loadReadyQueue()
-    void loadPowerLoss()
-    void loadTangle()
-  } catch {
-    pollError.value = 'Server not reachable'
+    // The data is in. A problem in the follow-up work must not make fresh data look stale.
+    try {
+      for (const p of printers.value) {
+        if (p.camera && !resolvedCameras.has(p.camera.id)) {
+          resolvedCameras.add(p.camera.id)
+          void cameraSources.refresh({ id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' })
+        }
+        void updateThumbnail(p)
+      }
+      trackAlerts()
+      void loadNextPrints()
+      void loadReadyQueue()
+      void loadPowerLoss()
+      void loadTangle()
+    } catch (e) {
+      console.error('[LiveView] processing live data failed', e)
+    }
   } finally {
-    loaded.value = true
+    polling = false
+  }
+}
+
+/** Timers stall in a hidden tab or a sleeping PC: catch up as soon as the page is looked at again */
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    tick.value = Date.now()
+    void poll()
   }
 }
 
@@ -1225,6 +1253,7 @@ async function confirmStop() {
 
 onMounted(async () => {
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   await poll()
   pollTimer = setInterval(poll, 5000)
   clockTimer = setInterval(() => (now.value = Date.now()), 15000)
@@ -1236,6 +1265,7 @@ onUnmounted(() => {
   clearInterval(clockTimer)
   clearInterval(tickTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
   Object.values(unitImages).forEach((u) => u && URL.revokeObjectURL(u))
 })

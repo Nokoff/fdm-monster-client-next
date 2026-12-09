@@ -2,9 +2,9 @@ import { AxiosRequestConfig } from 'axios'
 import { getHttpClient } from '@/shared/http-client'
 
 export class BaseService {
-  protected static async get<R>(path: string) {
+  protected static async get<R>(path: string, config?: AxiosRequestConfig) {
     const httpClient = await getHttpClient(true)
-    const response = await httpClient.get<R>(path)
+    const response = await httpClient.get<R>(path, config)
     return response.data
   }
 
