@@ -360,13 +360,31 @@
             @click="closeEnlarge()"
           />
         </div>
-        <img
+        <div
           v-if="enlargedSrc && !enlargedFailed"
-          :src="enlargedSrc"
-          :alt="`${enlarged.name} camera`"
-          class="lv-enlarged-img"
-          @error="enlargedFailed = true"
-        />
+          class="lv-enlarged-view"
+          :class="{ 'is-zoomed': zoom.scale > 1, 'is-panning': zoomDrag !== null }"
+          title="Scroll to zoom, drag to pan, double-click to reset"
+          @wheel.prevent="onZoomWheel"
+          @pointerdown="onZoomPointerDown"
+          @pointermove="onZoomPointerMove"
+          @pointerup="onZoomPointerUp"
+          @pointercancel="onZoomPointerUp"
+          @dblclick="resetZoom()"
+        >
+          <img
+            :src="enlargedSrc"
+            :alt="`${enlarged.name} camera`"
+            class="lv-enlarged-img"
+            draggable="false"
+            :style="{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }"
+            @error="enlargedFailed = true"
+          />
+          <span
+            v-if="zoom.scale > 1"
+            class="lv-zoom-chip"
+          >{{ zoom.scale.toFixed(1) }}×</span>
+        </div>
         <div
           v-else
           class="lv-empty"
@@ -888,7 +906,61 @@ const enlargedLoading = ref(false)
  * when the page loaded has usually expired by now (the card's stream keeps running only because
  * tickets are checked when a stream starts).
  */
+// Wheel zoom on the enlarged camera: zooms toward the cursor, drag pans, double-click resets
+const MAX_ZOOM = 8
+const zoom = reactive({ scale: 1, x: 0, y: 0 })
+const zoomDrag = ref<{ px: number; py: number; x: number; y: number } | null>(null)
+
+function resetZoom() {
+  zoom.scale = 1
+  zoom.x = 0
+  zoom.y = 0
+  zoomDrag.value = null
+}
+
+/** Keeps the zoomed picture covering the viewport (no empty edges) */
+function clampZoom(el: HTMLElement) {
+  const { width, height } = el.getBoundingClientRect()
+  zoom.x = Math.min(0, Math.max(width * (1 - zoom.scale), zoom.x))
+  zoom.y = Math.min(0, Math.max(height * (1 - zoom.scale), zoom.y))
+}
+
+function onZoomWheel(e: WheelEvent) {
+  const el = e.currentTarget as HTMLElement
+  const rect = el.getBoundingClientRect()
+  const cx = e.clientX - rect.left
+  const cy = e.clientY - rect.top
+  const next = Math.min(MAX_ZOOM, Math.max(1, zoom.scale * Math.exp(-e.deltaY * 0.0015)))
+  if (next === zoom.scale) return
+  // Keep the point under the cursor fixed while the scale changes
+  const ratio = next / zoom.scale
+  zoom.x = cx - (cx - zoom.x) * ratio
+  zoom.y = cy - (cy - zoom.y) * ratio
+  zoom.scale = next
+  if (next <= 1.001) resetZoom()
+  else clampZoom(el)
+}
+
+function onZoomPointerDown(e: PointerEvent) {
+  if (zoom.scale <= 1 || e.button !== 0) return
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  zoomDrag.value = { px: e.clientX, py: e.clientY, x: zoom.x, y: zoom.y }
+}
+
+function onZoomPointerMove(e: PointerEvent) {
+  const d = zoomDrag.value
+  if (!d) return
+  zoom.x = d.x + (e.clientX - d.px)
+  zoom.y = d.y + (e.clientY - d.py)
+  clampZoom(e.currentTarget as HTMLElement)
+}
+
+function onZoomPointerUp() {
+  zoomDrag.value = null
+}
+
 async function openEnlarge(p: LivePrinter) {
+  resetZoom()
   enlargeId.value = p.printerId
   enlargedSrc.value = ''
   enlargedFailed.value = false
@@ -910,6 +982,7 @@ async function openEnlarge(p: LivePrinter) {
 
 function closeEnlarge() {
   enlargeId.value = null
+  resetZoom()
   // Dropping the src closes the extra stream
   enlargedSrc.value = ''
 }
@@ -1357,11 +1430,39 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
+.lv-enlarged-view {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.lv-enlarged-view.is-zoomed {
+  cursor: grab;
+}
+
+.lv-enlarged-view.is-panning {
+  cursor: grabbing;
+}
+
 .lv-enlarged-img {
   display: block;
   width: 100%;
   max-height: 82vh;
   object-fit: contain;
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+.lv-zoom-chip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #e6eaef;
+  font-size: 0.8rem;
+  pointer-events: none;
 }
 
 /* Wall screen */
