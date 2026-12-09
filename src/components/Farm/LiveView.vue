@@ -271,7 +271,8 @@
     <v-dialog
       :model-value="enlargeId !== null"
       max-width="1400"
-      @update:model-value="(v: boolean) => !v && (enlargeId = null)"
+      :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      @update:model-value="(v: boolean) => !v && closeEnlarge()"
     >
       <v-card
         v-if="enlarged"
@@ -289,19 +290,20 @@
             size="small"
             variant="text"
             aria-label="Close"
-            @click="enlargeId = null"
+            @click="closeEnlarge()"
           />
         </div>
         <img
-          v-if="cameraSrc(enlarged) && !cameraFailed[enlarged.printerId]"
-          :src="cameraSrc(enlarged)"
+          v-if="enlargedSrc && !enlargedFailed"
+          :src="enlargedSrc"
           :alt="`${enlarged.name} camera`"
           class="lv-enlarged-img"
+          @error="enlargedFailed = true"
         />
         <div
           v-else
           class="lv-empty"
-        >Camera not available</div>
+        >{{ enlargedLoading ? 'Connecting to camera…' : 'Camera not available' }}</div>
       </v-card>
     </v-dialog>
 
@@ -345,7 +347,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 import { FarmService, type LivePrinter, type PowerLossResumeStatus } from '@/backend/farm.service'
-import { useCameraSources } from '@/shared/camera-source.composable'
+import { resolveCameraStreamSrc, useCameraSources } from '@/shared/camera-source.composable'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 import { useGlobalQueueQuery } from '@/queries/global-queue.query'
@@ -761,6 +763,40 @@ function gotoPrinter(printerId: number) {
 
 const enlargeId = ref<number | null>(null)
 const enlarged = computed(() => printers.value.find((p) => p.printerId === enlargeId.value) ?? null)
+const enlargedSrc = ref('')
+const enlargedFailed = ref(false)
+const enlargedLoading = ref(false)
+
+/**
+ * The enlarged view opens its own stream, so it needs a fresh camera ticket: the one the card got
+ * when the page loaded has usually expired by now (the card's stream keeps running only because
+ * tickets are checked when a stream starts).
+ */
+async function openEnlarge(p: LivePrinter) {
+  enlargeId.value = p.printerId
+  enlargedSrc.value = ''
+  enlargedFailed.value = false
+  if (!p.camera) return
+  enlargedLoading.value = true
+  try {
+    const src = await resolveCameraStreamSrc({
+      id: p.camera.id,
+      sourceType: p.camera.sourceType,
+      streamURL: p.camera.streamURL ?? ''
+    })
+    if (enlargeId.value === p.printerId) enlargedSrc.value = src
+  } catch {
+    if (enlargeId.value === p.printerId) enlargedFailed.value = true
+  } finally {
+    enlargedLoading.value = false
+  }
+}
+
+function closeEnlarge() {
+  enlargeId.value = null
+  // Dropping the src closes the extra stream
+  enlargedSrc.value = ''
+}
 
 const wall = ref(false)
 const isFullscreen = ref(false)
@@ -831,7 +867,7 @@ function cardEvents(p: LivePrinter) {
     'toggle-pause': () => togglePause(p),
     stop: () => (stopTarget.value = p),
     focus: () => (focusId.value = p.printerId),
-    enlarge: () => (enlargeId.value = p.printerId),
+    enlarge: () => void openEnlarge(p),
     'view-printer': () => viewPrinter(p),
     download: () => {
       const s = suggestionFor(p)
