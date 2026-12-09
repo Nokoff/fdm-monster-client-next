@@ -63,6 +63,20 @@ export interface CostBreakdown {
   unitPrice: number
 }
 
+export interface PowerLossResumeEvent {
+  at: string
+  printerId: number
+  printerName: string
+  action: 'restart' | 'restore' | 'gave-up' | 'error'
+  message: string
+}
+
+export interface PowerLossResumeStatus {
+  enabled: boolean
+  /** Most recent actions, newest first */
+  events: PowerLossResumeEvent[]
+}
+
 export type LiveState = 'printing' | 'paused' | 'idle' | 'complete' | 'cancelled' | 'error' | 'offline' | 'unknown'
 
 export interface LiveFilamentSlot {
@@ -164,6 +178,14 @@ export class FarmService extends BaseService {
 
   static async estimate(input: { filamentGrams: number; printSeconds: number; quantity?: number; printerId?: number | null }) {
     return await this.post<CostBreakdown>('/api/v2/farm/costing/estimate', input)
+  }
+
+  static async getPowerLossResume() {
+    return await this.get<PowerLossResumeStatus>('/api/v2/farm/live/power-loss-resume')
+  }
+
+  static async setPowerLossResume(enabled: boolean) {
+    return await this.put<PowerLossResumeStatus>('/api/v2/farm/live/power-loss-resume', { enabled })
   }
 
   static async listLive() {

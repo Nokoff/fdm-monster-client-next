@@ -22,6 +22,29 @@
 
       <template v-if="!wall">
         <div
+          class="lv-plr"
+          :class="{ 'is-on': powerLoss.enabled }"
+          :title="powerLossTitle"
+        >
+          <v-switch
+            :model-value="powerLoss.enabled"
+            :loading="powerLossSaving"
+            :disabled="!powerLossLoaded || powerLossSaving"
+            color="success"
+            density="compact"
+            hide-details
+            inset
+            aria-label="Auto-resume after power loss"
+            @update:model-value="setPowerLoss(!!$event)"
+          />
+          <span class="lv-plr-label">Auto-resume after power loss</span>
+          <span
+            v-if="powerLoss.events.length"
+            class="lv-plr-last"
+          >· {{ powerLossLast }}</span>
+        </div>
+
+        <div
           class="lv-filters"
           role="group"
           aria-label="Filter printers"
@@ -310,7 +333,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
-import { FarmService, type LivePrinter } from '@/backend/farm.service'
+import { FarmService, type LivePrinter, type PowerLossResumeStatus } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type NextPrintSuggestion } from '@/backend/heartfelt.service'
@@ -383,6 +406,48 @@ const thumbnailFile: Record<number, string> = {}
 const cameraSources = useCameraSources()
 const resolvedCameras = new Set<number>()
 
+// ---- auto-resume after power loss (farm-wide switch; the server does the watching) ----------------
+const powerLoss = ref<PowerLossResumeStatus>({ enabled: false, events: [] })
+const powerLossLoaded = ref(false)
+const powerLossSaving = ref(false)
+const POWER_LOSS_ACTION: Record<string, string> = {
+  restart: 'restarted',
+  restore: 'resumed',
+  'gave-up': 'gave up on',
+  error: 'failed on',
+}
+const powerLossLast = computed(() => {
+  const e = powerLoss.value.events[0]
+  return e ? `${POWER_LOSS_ACTION[e.action] ?? e.action} ${e.printerName} at ${clockTime(Date.parse(e.at))}` : ''
+})
+const powerLossTitle = computed(() => {
+  const head = powerLoss.value.enabled
+    ? 'On: after a power cut, Snapmaker U1 / Klipper printers are restarted and their saved print is resumed (as if you pressed Resume on the screen). Waits 20 s first; gives up after 3 restarts.'
+    : 'Off: printers that lost power wait for you to resume them on their screen.'
+  const recent = powerLoss.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
+  return [head, ...recent].join('\n')
+})
+
+async function loadPowerLoss() {
+  try {
+    powerLoss.value = await FarmService.getPowerLossResume()
+    powerLossLoaded.value = true
+  } catch {
+    // keep the last known state; the main poll reports an unreachable server
+  }
+}
+
+async function setPowerLoss(enabled: boolean) {
+  powerLossSaving.value = true
+  try {
+    powerLoss.value = await FarmService.setPowerLossResume(enabled)
+  } catch {
+    showActionError('Could not change auto-resume after power loss')
+  } finally {
+    powerLossSaving.value = false
+  }
+}
+
 async function poll() {
   try {
     printers.value = await FarmService.listLive()
@@ -397,6 +462,7 @@ async function poll() {
     }
     trackAlerts()
     void loadNextPrints()
+    void loadPowerLoss()
   } catch {
     pollError.value = 'Server not reachable'
   } finally {
@@ -920,6 +986,35 @@ onUnmounted(() => {
   font-size: 0.8rem;
   color: var(--lv-text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.lv-plr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  background: var(--lv-surface);
+  border: 1px solid var(--lv-border);
+  font-size: 0.8rem;
+  color: var(--lv-text-2);
+  white-space: nowrap;
+}
+
+.lv-plr.is-on {
+  color: var(--lv-text);
+}
+
+.lv-plr :deep(.v-switch .v-selection-control) {
+  min-height: 0;
+}
+
+.lv-plr-last {
+  color: var(--lv-text-2);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lv-filters {
