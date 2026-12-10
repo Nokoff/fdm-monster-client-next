@@ -35,6 +35,8 @@ import { useSettingsStore } from '@/store/settings.store'
 import { setSentryEnabled } from '@/utils/sentry.util'
 import { useFeatureStore } from '@/store/features.store'
 import { useProfileStore } from '@/store/profile.store'
+import { useGuestAccessStore } from '@/store/guest-access.store'
+import { pageForPath } from '@/shared/guest-pages'
 import { RouteNames } from '@/router/route-names'
 import { AppService } from '@/backend/app.service'
 import {
@@ -51,6 +53,7 @@ const appLoaderStore = useOverlayStore();
 const settingsStore = useSettingsStore();
 const featureStore = useFeatureStore();
 const profileStore = useProfileStore();
+const guestAccessStore = useGuestAccessStore();
 const router = useRouter();
 const snackbar = useSnackbar();
 const socketIoClient: SocketIoService = new SocketIoService();
@@ -121,6 +124,12 @@ async function loadAppWithAuthenticationReady() {
     await settingsStore.loadSettings()
     await featureStore.loadFeatures()
     await profileStore.getProfile()
+    await guestAccessStore.load()
+    // A guest who landed on a page they may not see goes to one they may
+    const page = pageForPath(router.currentRoute.value.path)
+    if (page && !guestAccessStore.canView(page.key)) {
+      await router.replace(guestAccessStore.homePath)
+    }
 
     const enabled = settingsStore.serverSettings?.sentryDiagnosticsEnabled
     setSentryEnabled(!!enabled)
@@ -147,6 +156,18 @@ const authPermissionDeniedKey = useEventBus<PermissionDeniedEvent>(
   'auth:permission-denied'
 )
 authPermissionDeniedKey.on(async (event) => {
+  // A guest on a page they may see hit something kept for staff (an action on a view-only page):
+  // say so and stay, rather than leaving the page
+  const page = pageForPath(router.currentRoute.value.path)
+  if (guestAccessStore.isGuest && page && guestAccessStore.canView(page.key)) {
+    snackbar.openErrorMessage({
+      title: 'Not available to guests',
+      subtitle: guestAccessStore.canUse(page.key)
+        ? 'Guests cannot do this here. Ask an admin.'
+        : `${page.title} is view-only for guests. An admin can change this under Settings > Guest access.`
+    })
+    return
+  }
   console.log('[AppLoader] Permission denied, going to permission denied page')
   setOverlay(true, 'Permission denied')
   await router.push({

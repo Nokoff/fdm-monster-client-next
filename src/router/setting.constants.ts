@@ -3,6 +3,7 @@ export const settingPage = {
   printer: "printer",
   emergencyCommands: "emergencyCommands",
   users: "users",
+  guestAccess: "guestAccess",
   account: "account",
   serverProtection: "serverProtection",
   softwareUpgrade: "softwareUpgrade",
@@ -45,6 +46,12 @@ export const settingsPage = {
     title: "Users",
     icon: "group",
     path: "/settings/user-management",
+    divider: false,
+  },
+  [settingPage.guestAccess]: {
+    title: "Guest access",
+    icon: "visibility",
+    path: "/settings/guest-access",
     divider: false,
   },
   [settingPage.account]: {

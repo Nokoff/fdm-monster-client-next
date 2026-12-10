@@ -93,6 +93,7 @@
           :aria-label="`Open ${suggestion.ref} on the website`"
         />
         <v-btn
+          v-if="canDownload !== false"
           size="x-small"
           variant="text"
           icon="download"
@@ -121,6 +122,8 @@ const props = defineProps<{
   label: string
   compact?: boolean
   downloading?: boolean
+  /** False for view-only guests: the 3MF stays with people who print */
+  canDownload?: boolean
 }>()
 
 const emit = defineEmits<{ download: [] }>()

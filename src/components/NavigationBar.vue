@@ -73,26 +73,21 @@
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import imgLogo from '@/assets/logo.png'
 import { navDrawerOpen } from '@/shared/nav-drawer'
+import { APP_PAGES } from '@/shared/guest-pages'
+import { useGuestAccessStore } from '@/store/guest-access.store'
 
 const { xs } = useDisplay()
+const guestAccess = useGuestAccessStore()
 
-const items = [
-  ['mdi:mdi-monitor-dashboard', 'Live', '/live'],
-  ['dashboard', 'Dashboard', '/dashboard'],
-  ['view_module', 'Printer Grid', '/printer-grid'],
-  ['mdi:mdi-printer', 'Printers', '/printer-list'],
-  ['mdi:mdi-tray-full', 'Farm', '/farm'],
-  ['mdi:mdi-receipt-text-outline', 'Orders', '/orders'],
-  ['mdi:mdi-web', 'Website orders', '/web-orders'],
-  ['mdi:mdi-camera', 'Cameras', '/cameras'],
-  ['mdi:mdi-history', 'Print Jobs', '/jobs'],
-  ['mdi:mdi-folder', 'Files', '/files'],
-  ['mdi:mdi-bug', 'Maintenance', '/maintenance-logs'],
+// Guests only see the pages an admin opened to them (Settings > Guest access); settings always shows (their account)
+const items = computed(() => [
+  ...APP_PAGES.filter((p) => guestAccess.canView(p.key)).map((p) => [p.icon, p.title, p.path]),
   ['mdi:mdi-cog', 'Settings', '/settings']
-]
+])
 </script>
 
 <style scoped>

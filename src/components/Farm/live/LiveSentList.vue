@@ -62,7 +62,7 @@
           </div>
         </div>
         <v-btn
-          v-if="!compact"
+          v-if="!compact && !readonly"
           size="x-small"
           variant="text"
           icon="close"
@@ -88,6 +88,8 @@ const props = defineProps<{
   images: Record<string, string>
   compact?: boolean
   draggable?: boolean
+  /** View only: no undo button */
+  readonly?: boolean
   /** Ref of the unit being saved */
   busy?: string | null
 }>()

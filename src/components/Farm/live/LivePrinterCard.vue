@@ -93,6 +93,7 @@
             @click="emit('retry-camera')"
           />
           <v-list-item
+            v-if="!readonly"
             prepend-icon="folder_open"
             title="Printer files and controls"
             :disabled="!canViewPrinter"
@@ -369,7 +370,8 @@
       :entries="sent"
       :images="sentImages"
       :compact="density === 'compact' || wall"
-      :draggable="!wall"
+      :draggable="!wall && !readonly"
+      :readonly="readonly"
       :busy="sentBusy"
       @unsend="(ref: string) => emit('unsend', ref)"
       @drag-start="(ref: string) => emit('unit-drag-start', ref)"
@@ -383,6 +385,7 @@
       :label="nextLabel"
       :compact="density === 'compact' || wall"
       :downloading="downloading"
+      :can-download="!readonly"
       @download="emit('download')"
     />
 
@@ -392,6 +395,7 @@
       class="lv-controls"
     >
       <v-btn
+        v-if="!readonly"
         size="small"
         variant="tonal"
         :prepend-icon="printer.state === 'paused' ? 'play_arrow' : 'pause'"
@@ -401,6 +405,7 @@
         @click="emit('toggle-pause')"
       >{{ printer.state === 'paused' ? 'Resume' : 'Pause' }}</v-btn>
       <v-btn
+        v-if="!readonly"
         size="small"
         variant="text"
         prepend-icon="stop"
@@ -489,6 +494,8 @@ const props = defineProps<{
   sentBusy?: string | null
   /** A Ready to Print unit is being dragged somewhere on the page */
   dragging?: boolean
+  /** View only (a guest): no print controls, no marking units sent */
+  readonly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -512,7 +519,7 @@ const sentImages = computed(() => props.sentImages ?? {})
 
 // ---- Drop target for Ready to Print units ----
 const dropOver = ref(false)
-const canDrop = computed(() => !props.wall)
+const canDrop = computed(() => !props.wall && !props.readonly)
 
 function onDragOver(e: DragEvent) {
   if (!canDrop.value || !isUnitDrag(e)) return

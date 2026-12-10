@@ -4,11 +4,14 @@ import PrinterGridView from '@/components/PrinterGrid/PrinterGridView.vue'
 import PrintersView from '@/components/PrinterList/PrintersView.vue'
 import Settings from '@/components/Settings/SettingsView.vue'
 import UserManagementSettings from '@/components/Settings/UserManagementSettings.vue'
+import GuestAccessSettings from '@/components/Settings/GuestAccessSettings.vue'
 import PrinterSettings from '@/components/Settings/PrinterSettings.vue'
 import FloorSettings from '@/components/Settings/FloorSettings.vue'
 import EmergencyCommands from '@/components/Settings/EmergencyCommands.vue'
 import NotFoundView from '@/components/NotFound/NotFoundView.vue'
 import { useAuthStore } from '@/store/auth.store'
+import { useGuestAccessStore } from '@/store/guest-access.store'
+import { pageForPath } from '@/shared/guest-pages'
 import { RouteNames } from './route-names'
 import PermissionDenied from '../components/Login/PermissionDenied.vue'
 import LoginView from '../components/Login/LoginView.vue'
@@ -122,6 +125,11 @@ const router = createRouter({
           path: 'user-management',
           meta: NeedsAuth,
           component: UserManagementSettings
+        },
+        {
+          path: 'guest-access',
+          meta: NeedsAuth,
+          component: GuestAccessSettings
         },
         {
           path: 'printer',
@@ -267,6 +275,13 @@ router.beforeEach(async (to, from, next) => {
       path: '/login',
       query: { redirect: to.fullPath }
     })
+  }
+
+  // Guests only open the pages an admin allowed (Settings > Guest access); the store loads with the app
+  const guestAccess = useGuestAccessStore()
+  const page = pageForPath(to.path)
+  if (guestAccess.loaded && page && !guestAccess.canView(page.key) && to.path !== guestAccess.homePath) {
+    return next(guestAccess.homePath)
   }
 
   return next()

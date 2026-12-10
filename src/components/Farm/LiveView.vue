@@ -29,7 +29,7 @@
           <v-switch
             :model-value="powerLoss.enabled"
             :loading="powerLossSaving"
-            :disabled="!powerLossLoaded || powerLossSaving"
+            :disabled="readonly || !powerLossLoaded || powerLossSaving"
             color="success"
             density="compact"
             hide-details
@@ -52,7 +52,7 @@
           <v-switch
             :model-value="tangle.enabled"
             :loading="tangleSaving"
-            :disabled="!tangleLoaded || tangleSaving"
+            :disabled="readonly || !tangleLoaded || tangleSaving"
             color="success"
             density="compact"
             hide-details
@@ -94,7 +94,7 @@
                   density="compact"
                   variant="outlined"
                   divided
-                  :disabled="tangleSaving"
+                  :disabled="readonly || tangleSaving"
                   @update:model-value="setTangleHeads(tp.printerId, $event)"
                 >
                   <v-btn
@@ -335,6 +335,7 @@
       :dragging-ref="draggingRef"
       :dragging-sent="draggingSent"
       :busy="sendingRef"
+      :readonly="readonly"
       @download="downloadRef"
       @send="(ref: string, printerId: number) => void markSent(ref, printerId)"
       @unsend="(ref: string) => void markSent(ref, null)"
@@ -477,6 +478,7 @@ import { PrintersService } from '@/backend'
 import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 import { useGlobalQueueQuery } from '@/queries/global-queue.query'
 import { usePrinterStore } from '@/store/printer.store'
+import { useGuestAccessStore } from '@/store/guest-access.store'
 import { useFileExplorer } from '@/shared/file-explorer.composable'
 import { getPrinterTypeName } from '@/shared/printer-types.constants'
 import LiveOverviewStrip from './live/LiveOverviewStrip.vue'
@@ -515,6 +517,9 @@ const tick = ref(Date.now())
 const prefs = useLivePrefs()
 const { acks, ack, unack, prune } = useAlertAcks()
 const printerStore = usePrinterStore()
+// Guests at "view" (Settings > Guest access) see everything but change nothing
+const guestAccess = useGuestAccessStore()
+const readonly = computed(() => !guestAccess.canUse('live'))
 const fileExplorer = useFileExplorer()
 const queueQuery = useGlobalQueueQuery()
 const queueCount = computed(() => (queueQuery.isSuccess.value ? (queueQuery.data.value?.totalJobs ?? null) : null))
@@ -1181,7 +1186,8 @@ function cardProps(p: LivePrinter) {
     sent: sentByPrinter.value.get(p.printerId) ?? [],
     sentImages: unitImages,
     sentBusy: sendingRef.value,
-    dragging: !!draggingRef.value
+    dragging: !!draggingRef.value,
+    readonly: readonly.value
   }
 }
 

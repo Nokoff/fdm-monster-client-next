@@ -13,7 +13,7 @@
       <span class="lv-rq-count">{{ entries.length }} figurine{{ entries.length === 1 ? '' : 's' }} waiting</span>
       <v-spacer />
       <span
-        v-if="!wall"
+        v-if="!noControls"
         class="lv-rq-hint"
       >In the website's order: express, then ship-by date.
         Sent one from the slicer? Drag it onto that printer. The bulb suggests the best one.</span>
@@ -45,7 +45,7 @@
         :title="
           e.printFix
             ? 'Sent back to the artist for a print fix. It can be printed once the fixed file is back at Ready to Print.'
-            : !wall
+            : !noControls
               ? 'Drag onto the printer you sent it to from the slicer'
               : undefined
         "
@@ -60,7 +60,7 @@
           aria-hidden="true"
         />
         <span
-          v-else-if="!wall"
+          v-else-if="!noControls"
           class="lv-rq-grip is-blank"
           aria-hidden="true"
         />
@@ -152,7 +152,7 @@
           </div>
         </div>
         <div
-          v-if="!wall"
+          v-if="!noControls"
           class="lv-rq-actions"
         >
           <v-btn
@@ -302,7 +302,11 @@ const props = defineProps<{
   draggingSent?: boolean
   /** Ref of the unit being saved */
   busy?: string | null
+  /** View only (a guest): no dragging, Suggest or download */
+  readonly?: boolean
 }>()
+
+const noControls = computed(() => !!props.wall || !!props.readonly)
 
 const emit = defineEmits<{
   download: [ref: string]
@@ -314,7 +318,7 @@ const emit = defineEmits<{
 
 /** A print-fix unit has no file to send from the slicer yet, so it cannot be dropped on a printer */
 function canDrag(entry: ReadyQueueEntry) {
-  return !props.wall && !entry.printFix
+  return !noControls.value && !entry.printFix
 }
 
 function onDragStart(e: DragEvent, entry: ReadyQueueEntry) {
@@ -364,7 +368,7 @@ function pick(unitRef: string, printerId: number) {
 
 // ---- Drop a sent unit back here to undo ----
 const dropOver = ref(false)
-const canUnsendHere = computed(() => !props.wall && !!props.draggingRef && !!props.draggingSent)
+const canUnsendHere = computed(() => !noControls.value && !!props.draggingRef && !!props.draggingSent)
 
 function onDragOver(e: DragEvent) {
   if (!canUnsendHere.value || !isUnitDrag(e)) return
