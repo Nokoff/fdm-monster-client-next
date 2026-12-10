@@ -90,7 +90,27 @@ export interface TangleResumeStatus {
   enabled: boolean
   /** Klipper printers and the toolhead indexes (extruder[N]) whose tangle alerts are auto-resumed */
   printers: { printerId: number; name: string; extruders: number[] }[]
-  events: { at: string; printerId: number; printerName: string; action: 'resume' | 'gave-up'; message: string }[]
+  events: { at: string; printerId: number; printerName: string; action: 'resume' | 'gave-up' | 'left'; message: string }[]
+}
+
+/** The Snapmaker U1's camera AI checks, as set on the printer */
+export interface AiDetectionState {
+  /** All AI checks on the printer */
+  enabled: boolean
+  /** Spaghetti detection while printing */
+  spaghetti: boolean
+  /** Clear-bed check before a print */
+  bedCheck: boolean
+}
+
+export interface AiDetectionPrinter {
+  printerId: number
+  name: string
+  /** null while the printer can't be reached, or when it has no AI detection */
+  detection: AiDetectionState | null
+  /** Answered, but has no AI detection (not a U1) */
+  unsupported: boolean
+  error: string | null
 }
 
 export type LiveState = 'printing' | 'paused' | 'idle' | 'complete' | 'cancelled' | 'error' | 'offline' | 'unknown'
@@ -214,6 +234,14 @@ export class FarmService extends BaseService {
 
   static async setTangleResumeToolheads(printerId: number, extruders: number[]) {
     return await this.put<TangleResumeStatus>(`/api/v2/farm/live/tangle-resume/printers/${printerId}`, { extruders })
+  }
+
+  static async getAiDetection() {
+    return await this.get<{ printers: AiDetectionPrinter[] }>('/api/v2/farm/live/ai-detection')
+  }
+
+  static async setAiDetection(printerId: number, change: Partial<AiDetectionState>) {
+    return await this.put<AiDetectionPrinter>(`/api/v2/farm/live/ai-detection/printers/${printerId}`, change)
   }
 
   static async listLive(timeoutMs?: number) {

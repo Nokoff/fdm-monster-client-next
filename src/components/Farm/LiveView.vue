@@ -112,6 +112,92 @@
         </div>
 
         <div
+          v-if="aiPrinters.length"
+          class="lv-plr lv-ai"
+          :class="{ 'is-on': aiSpaghettiOn.length > 0 }"
+          :title="aiTitle"
+        >
+          <v-icon
+            icon="visibility"
+            size="small"
+            class="lv-ai-icon"
+          />
+          <span class="lv-plr-label">AI detection</span>
+          <span class="lv-plr-heads">{{ aiSummary }}</span>
+          <v-menu
+            :close-on-content-click="false"
+            @update:model-value="(open: boolean) => open && loadAi()"
+          >
+            <template #activator="{ props: menu }">
+              <v-btn
+                v-bind="menu"
+                icon="tune"
+                size="x-small"
+                variant="text"
+                title="Switch the camera AI checks on each printer"
+                aria-label="Choose AI detection per printer"
+              />
+            </template>
+            <v-card
+              class="lv-view-menu"
+              min-width="340"
+            >
+              <div class="lv-menu-label">Camera AI checks on each printer</div>
+              <div
+                v-for="ap in aiPrinters"
+                :key="ap.printerId"
+                class="lv-tangle-row"
+              >
+                <span class="lv-tangle-name">{{ ap.name }}</span>
+                <span
+                  v-if="!ap.detection"
+                  class="lv-ai-offline"
+                >{{ ap.error ?? 'Not reachable' }}</span>
+                <span
+                  v-else
+                  class="lv-ai-controls"
+                >
+                  <v-btn-toggle
+                    :model-value="aiChecks(ap)"
+                    multiple
+                    density="compact"
+                    variant="outlined"
+                    color="success"
+                    divided
+                    :disabled="readonly || aiSaving === ap.printerId || !ap.detection.enabled"
+                    @update:model-value="setAiChecks(ap, $event)"
+                  >
+                    <v-btn
+                      value="spaghetti"
+                      size="small"
+                      title="Pause the print when the camera sees spaghetti"
+                    >Spaghetti</v-btn>
+                    <v-btn
+                      value="bedCheck"
+                      size="small"
+                      title="Check the bed is clear before a print starts"
+                    >Bed check</v-btn>
+                  </v-btn-toggle>
+                  <v-switch
+                    :model-value="ap.detection.enabled"
+                    :loading="aiSaving === ap.printerId"
+                    :disabled="readonly || aiSaving === ap.printerId"
+                    color="success"
+                    density="compact"
+                    hide-details
+                    inset
+                    :title="ap.detection.enabled ? 'AI detection on: switch off every camera check' : 'AI detection off on this printer'"
+                    :aria-label="`AI detection on ${ap.name}`"
+                    @update:model-value="setAi(ap, { enabled: !!$event })"
+                  />
+                </span>
+              </div>
+              <div class="lv-tangle-note">Set on the printer itself, as on its screen, and takes effect straight away, also mid-print. The switch turns all its camera checks off or on.</div>
+            </v-card>
+          </v-menu>
+        </div>
+
+        <div
           class="lv-filters"
           role="group"
           aria-label="Filter printers"
@@ -472,7 +558,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
-import { FarmService, type LivePrinter, type PowerLossResumeStatus, type TangleResumeStatus } from '@/backend/farm.service'
+import {
+  FarmService,
+  type AiDetectionPrinter,
+  type AiDetectionState,
+  type LivePrinter,
+  type PowerLossResumeStatus,
+  type TangleResumeStatus,
+} from '@/backend/farm.service'
 import { resolveCameraStreamSrc, useCameraSources } from '@/shared/camera-source.composable'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
@@ -649,6 +742,72 @@ async function setTangleHeads(printerId: number, extruders: number[]) {
   }
 }
 
+// ---- the Snapmaker U1's camera AI checks, set on each printer ---------------------------------------
+type AiCheck = 'spaghetti' | 'bedCheck'
+/** Printers with AI detection; ones that answered without it (not a U1) are left out */
+const aiPrinters = ref<AiDetectionPrinter[]>([])
+const aiSaving = ref<number | null>(null)
+let aiLoadedAt = 0
+/** Each load asks every printer, so refresh it now and then rather than on every poll */
+const AI_REFRESH_MS = 60_000
+const aiSpaghettiOn = computed(() => aiPrinters.value.filter((p) => p.detection?.enabled && p.detection.spaghetti))
+const aiSummary = computed(() => {
+  const known = aiPrinters.value.filter((p) => p.detection)
+  const on = aiSpaghettiOn.value
+  if (!known.length) return '· printers not reachable'
+  if (!on.length) return '· spaghetti off'
+  if (on.length === known.length) return known.length === 1 ? '· spaghetti on' : `· spaghetti on all ${known.length}`
+  return '· spaghetti on ' + on.map((p) => p.name).join(', ')
+})
+const aiTitle = computed(() =>
+  [
+    "The printers' own camera checks: spaghetti detection pauses a print when the camera sees spaghetti; bed check looks for a clear bed before a print.",
+    ...aiPrinters.value.map((p) => {
+      const d = p.detection
+      if (!d) return `${p.name}: ${p.error ?? 'not reachable'}`
+      if (!d.enabled) return `${p.name}: AI detection off`
+      return `${p.name}: spaghetti ${d.spaghetti ? 'on' : 'off'}, bed check ${d.bedCheck ? 'on' : 'off'}`
+    }),
+  ].join('\n'),
+)
+
+function aiChecks(p: AiDetectionPrinter): AiCheck[] {
+  const checks: AiCheck[] = []
+  if (p.detection?.spaghetti) checks.push('spaghetti')
+  if (p.detection?.bedCheck) checks.push('bedCheck')
+  return checks
+}
+
+async function loadAi() {
+  aiLoadedAt = Date.now()
+  try {
+    const { printers } = await FarmService.getAiDetection()
+    aiPrinters.value = printers.filter((p) => !p.unsupported)
+  } catch {
+    // keep the last known state
+  }
+}
+
+async function setAi(p: AiDetectionPrinter, change: Partial<AiDetectionState>) {
+  aiSaving.value = p.printerId
+  try {
+    const updated = await FarmService.setAiDetection(p.printerId, change)
+    aiPrinters.value = aiPrinters.value.map((x) => (x.printerId === updated.printerId ? updated : x))
+  } catch {
+    showActionError(`Could not change AI detection on ${p.name}`)
+  } finally {
+    aiSaving.value = null
+  }
+}
+
+function setAiChecks(p: AiDetectionPrinter, checks: AiCheck[] | null) {
+  const next = checks ?? []
+  const change: Partial<AiDetectionState> = {}
+  if (next.includes('spaghetti') !== !!p.detection?.spaghetti) change.spaghetti = next.includes('spaghetti')
+  if (next.includes('bedCheck') !== !!p.detection?.bedCheck) change.bedCheck = next.includes('bedCheck')
+  if (Object.keys(change).length) void setAi(p, change)
+}
+
 /** A poll that takes longer than this is given up on, so one hung request can't freeze the page */
 const POLL_TIMEOUT_MS = 15_000
 let polling = false
@@ -685,6 +844,7 @@ async function poll() {
       void loadReadyQueue()
       void loadPowerLoss()
       void loadTangle()
+      if (Date.now() - aiLoadedAt >= AI_REFRESH_MS) void loadAi()
     } catch (e) {
       console.error('[LiveView] processing live data failed', e)
     }
@@ -1463,6 +1623,22 @@ onUnmounted(() => {
   color: var(--lv-text-2);
   margin-top: 8px;
   white-space: normal;
+}
+
+.lv-ai-icon {
+  margin-left: 6px;
+  opacity: 0.7;
+}
+
+.lv-ai-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lv-ai-offline {
+  font-size: 0.75rem;
+  color: var(--lv-text-2);
 }
 
 .lv-plr-last {
