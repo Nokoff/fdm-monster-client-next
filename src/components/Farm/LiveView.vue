@@ -1215,6 +1215,9 @@ const visible = computed(() => {
 
 const gridStyle = computed(() => {
   if (xs.value) return { gridTemplateColumns: 'minmax(0, 1fr)' }
+  if (!wall.value && prefs.density === 'standard' && !prefs.columns) {
+    return { gridTemplateColumns: 'minmax(0, 1fr)' }
+  }
   const min = wall.value ? 380 : { compact: 260, standard: 340, detailed: 420 }[prefs.density]
   return {
     gridTemplateColumns: prefs.columns

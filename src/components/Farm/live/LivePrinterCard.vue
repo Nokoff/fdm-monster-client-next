@@ -7,6 +7,7 @@
       `layout-${layout}`,
       {
         'is-wall': wall,
+        'is-standard': standardCard,
         'has-critical': worst === 'critical',
         'has-warning': worst === 'warning',
         'is-drop-ready': canDrop && dragging,
@@ -26,351 +27,357 @@
     >
       <span>{{ dropOver ? `Sent to ${printer.name}` : 'Drop here' }}</span>
     </div>
-    <!-- Header: neutral, with a thin status accent on top -->
-    <header class="lv-head">
-      <span
-        class="lv-conn"
-        :class="printer.online ? 'is-online' : 'is-offline'"
-        :title="printer.online ? 'Connected' : 'Not connected'"
-        role="img"
-        :aria-label="printer.online ? 'Connected' : 'Not connected'"
-      />
-      <div class="lv-head-name">
-        <h3 class="lv-name">{{ printer.name }}</h3>
+    <div class="lv-card-body">
+      <header class="lv-head">
         <span
-          v-if="typeName && density !== 'compact'"
-          class="lv-type"
-        >{{ typeName }}</span>
-      </div>
-      <a
-        v-if="printer.order && orderUrl"
-        :href="orderUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="lv-order"
-        :title="orderTitle"
-      >#{{ printer.order.orderNumber }}</a>
-      <span
-        v-else-if="printer.order"
-        class="lv-order"
-        :title="orderTitle"
-      >#{{ printer.order.orderNumber }}</span>
-      <LiveStatusBadge
-        :label="style.label"
-        :tone="style.tone"
-        :icon="style.icon"
-      />
-      <v-btn
-        v-if="!wall"
-        icon="history"
-        size="x-small"
-        variant="text"
-        :aria-label="`View ${printer.name} event log`"
-        title="View printer event log"
-        @click="emit('view-logs')"
-      />
-      <v-menu
-        v-if="!wall"
-        location="bottom end"
-      >
-        <template #activator="{ props: menu }">
-          <v-btn
-            v-bind="menu"
-            icon="more_vert"
-            size="x-small"
-            variant="text"
-            :aria-label="`More for ${printer.name}`"
-          />
-        </template>
-        <v-list density="compact">
-          <v-list-item
-            v-if="layout !== 'focus'"
-            prepend-icon="center_focus_strong"
-            title="Focus on this printer"
-            @click="emit('focus')"
-          />
-          <v-list-item
-            prepend-icon="open_in_full"
-            title="Enlarge camera"
-            :disabled="!hasCamera"
-            @click="emit('enlarge')"
-          />
-          <v-list-item
-            prepend-icon="refresh"
-            title="Reconnect camera"
-            :disabled="!printer.camera"
-            @click="emit('retry-camera')"
-          />
-          <v-list-item
-            v-if="!readonly"
-            prepend-icon="folder_open"
-            title="Printer files and controls"
-            :disabled="!canViewPrinter"
-            @click="emit('view-printer')"
-          />
-          <v-list-item
-            prepend-icon="open_in_new"
-            title="Open order on the website"
-            :disabled="!orderUrl"
-            :href="orderUrl ?? undefined"
-            target="_blank"
-            rel="noopener noreferrer"
-          />
-        </v-list>
-      </v-menu>
-    </header>
-
-    <!-- Workflow / operational warning: one line, amber or blue, never over the camera -->
-    <div
-      v-if="headline"
-      class="lv-flag"
-      :class="`sev-${headline.severity}`"
-      :title="headline.detail ?? headline.title"
-    >
-      <v-icon
-        size="15"
-        aria-hidden="true"
-      >{{ headline.severity === 'info' ? 'info' : 'warning' }}</v-icon>
-      <span class="lv-flag-text">
-        <template v-if="headline.unit">{{ headline.unit }}: </template>{{ headline.title }}
-      </span>
-      <span
-        v-if="moreFlags"
-        class="lv-flag-more"
-      >+{{ moreFlags }}</span>
-    </div>
-
-    <!-- Camera: a clean picture, only a small status chip, enlarge and the error band -->
-    <div class="lv-media">
-      <img
-        v-if="cameraSrc && !cameraFailed"
-        :src="cameraSrc"
-        :alt="`${printer.name} camera`"
-        class="lv-media-img"
-        loading="lazy"
-        decoding="async"
-        @error="emit('camera-error')"
-      />
-      <img
-        v-else-if="thumbnail"
-        :src="thumbnail"
-        alt="Model preview"
-        class="lv-media-img lv-media-thumb is-zoomable"
-        role="button"
-        tabindex="0"
-        title="Click to enlarge"
-        @click="openImage(thumbnail, previewTitle)"
-        @keydown.enter="openImage(thumbnail, previewTitle)"
-      />
-      <div
-        v-else
-        class="lv-media-empty"
-      >
-        <v-icon
-          size="36"
-          aria-hidden="true"
-        >{{ !printer.online ? 'cloud_off' : 'videocam_off' }}</v-icon>
-        <span>{{ !printer.online ? 'Printer offline' : cameraFailed ? 'Camera not responding' : 'No camera' }}</span>
-      </div>
-
-      <span
-        class="lv-cam-chip"
-        :class="`cam-${camera.state}`"
-        :title="camera.title"
-      >
-        <span class="lv-cam-dot" />{{ camera.label }}
-      </span>
-      <v-btn
-        v-if="hasCamera"
-        class="lv-enlarge"
-        icon="open_in_full"
-        size="x-small"
-        variant="flat"
-        :aria-label="`Enlarge ${printer.name} camera`"
-        title="Enlarge camera"
-        @click="emit('enlarge')"
-      />
-      <v-btn
-        v-else-if="cameraFailed"
-        class="lv-enlarge"
-        size="x-small"
-        variant="flat"
-        prepend-icon="refresh"
-        @click="emit('retry-camera')"
-      >Retry</v-btn>
-
-      <!-- The printer stopped itself: say why, right across the camera -->
-      <div
-        v-if="band"
-        class="lv-band"
-        :class="{ 'is-amber': printer.printerState !== 'error' && printer.state !== 'error' }"
-        role="alert"
-      >
-        <v-icon
-          class="lv-band-icon"
-          aria-hidden="true"
-        >error</v-icon>
-        <div class="lv-band-text">
-          <div class="lv-band-title">{{ band.title }}</div>
-          <div class="lv-band-message">{{ band.message }}</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Print info -->
-    <section class="lv-info">
-      <div
-        v-if="printer.order && density !== 'compact'"
-        class="lv-customer"
-        :title="orderTitle"
-      >
-        <span
-          v-if="printer.order.part"
-          class="lv-part"
-        >{{ printer.order.part === 'base' ? 'Base' : 'Figurine' }}</span>
-        <span class="lv-customer-name">{{ printer.order.customerName }}</span>
-        <template
-          v-for="u in printer.order.units"
-          :key="u.ref"
-        >
-          <a
-            v-if="u.operationsUrl"
-            :href="u.operationsUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="lv-unit"
-            title="Open this unit on the website (needs a website sign-in)"
-          >{{ shortUnit(u.ref) }}</a>
+          class="lv-conn"
+          :class="printer.online ? 'is-online' : 'is-offline'"
+          :title="printer.online ? 'Connected' : 'Not connected'"
+          role="img"
+          :aria-label="printer.online ? 'Connected' : 'Not connected'"
+        />
+        <div class="lv-head-name">
+          <h3 class="lv-name">{{ printer.name }}</h3>
           <span
-            v-else
-            class="lv-unit"
-          >{{ shortUnit(u.ref) }}</span>
-        </template>
+            v-if="typeName && density !== 'compact'"
+            class="lv-type"
+          >{{ typeName }}</span>
+        </div>
+        <a
+          v-if="printer.order && orderUrl"
+          :href="orderUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="lv-order"
+          :title="orderTitle"
+        >#{{ printer.order.orderNumber }}</a>
         <span
-          v-if="printer.order.shipBy"
-          class="lv-shipby"
-        >Ship by {{ printer.order.shipBy }}</span>
+          v-else-if="printer.order"
+          class="lv-order"
+          :title="orderTitle"
+        >#{{ printer.order.orderNumber }}</span>
+        <LiveStatusBadge
+          :label="style.label"
+          :tone="style.tone"
+          :icon="style.icon"
+        />
+        <v-btn
+          v-if="!wall"
+          icon="history"
+          size="x-small"
+          variant="text"
+          :aria-label="`View ${printer.name} event log`"
+          title="View printer event log"
+          @click="emit('view-logs')"
+        />
+        <v-menu
+          v-if="!wall"
+          location="bottom end"
+        >
+          <template #activator="{ props: menu }">
+            <v-btn
+              v-bind="menu"
+              icon="more_vert"
+              size="x-small"
+              variant="text"
+              :aria-label="`More for ${printer.name}`"
+            />
+          </template>
+          <v-list density="compact">
+            <v-list-item
+              v-if="layout !== 'focus'"
+              prepend-icon="center_focus_strong"
+              title="Focus on this printer"
+              @click="emit('focus')"
+            />
+            <v-list-item
+              prepend-icon="open_in_full"
+              title="Enlarge camera"
+              :disabled="!hasCamera"
+              @click="emit('enlarge')"
+            />
+            <v-list-item
+              prepend-icon="refresh"
+              title="Reconnect camera"
+              :disabled="!printer.camera"
+              @click="emit('retry-camera')"
+            />
+            <v-list-item
+              v-if="!readonly"
+              prepend-icon="folder_open"
+              title="Printer files and controls"
+              :disabled="!canViewPrinter"
+              @click="emit('view-printer')"
+            />
+            <v-list-item
+              prepend-icon="open_in_new"
+              title="Open order on the website"
+              :disabled="!orderUrl"
+              :href="orderUrl ?? undefined"
+              target="_blank"
+              rel="noopener noreferrer"
+            />
+          </v-list>
+        </v-menu>
+      </header>
+
+      <!-- Workflow / operational warning: one line, amber or blue, never over the camera -->
+      <div
+        v-if="headline"
+        class="lv-flag"
+        :class="`sev-${headline.severity}`"
+        :title="headline.detail ?? headline.title"
+      >
+        <v-icon
+          size="15"
+          aria-hidden="true"
+        >{{ headline.severity === 'info' ? 'info' : 'warning' }}</v-icon>
+        <span class="lv-flag-text">
+          <template v-if="headline.unit">{{ headline.unit }}: </template>{{ headline.title }}
+        </span>
+        <span
+          v-if="moreFlags"
+          class="lv-flag-more"
+        >+{{ moreFlags }}</span>
       </div>
 
-      <div
-        v-if="printer.fileName"
-        class="lv-file"
-      >
+      <!-- Camera: a clean picture, only a small status chip, enlarge and the error band -->
+      <div class="lv-media">
         <img
-          v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact'"
+          v-if="cameraSrc && !cameraFailed && !(standardCard && thumbnail)"
+          :src="cameraSrc"
+          :alt="`${printer.name} camera`"
+          class="lv-media-img"
+          loading="lazy"
+          decoding="async"
+          @error="emit('camera-error')"
+        />
+        <img
+          v-else-if="thumbnail"
           :src="thumbnail"
-          alt=""
-          class="lv-file-thumb is-zoomable"
+          alt="Model preview"
+          class="lv-media-img lv-media-thumb is-zoomable"
           role="button"
           tabindex="0"
           title="Click to enlarge"
           @click="openImage(thumbnail, previewTitle)"
           @keydown.enter="openImage(thumbnail, previewTitle)"
         />
+        <div
+          v-else
+          class="lv-media-empty"
+        >
+          <v-icon
+            size="36"
+            aria-hidden="true"
+          >{{ !printer.online ? 'cloud_off' : 'videocam_off' }}</v-icon>
+          <span>{{ !printer.online ? 'Printer offline' : cameraFailed ? 'Camera not responding' : 'No camera' }}</span>
+        </div>
+
         <span
-          class="lv-file-name"
-          :title="printer.fileName"
-        >{{ cleanFileName(printer.fileName) }}</span>
+          class="lv-cam-chip"
+          :class="`cam-${camera.state}`"
+          :title="camera.title"
+        >
+          <span class="lv-cam-dot" />{{ camera.label }}
+        </span>
+        <v-btn
+          v-if="hasCamera"
+          class="lv-enlarge"
+          icon="open_in_full"
+          size="x-small"
+          variant="flat"
+          :aria-label="`Enlarge ${printer.name} camera`"
+          title="Enlarge camera"
+          @click="emit('enlarge')"
+        />
+        <v-btn
+          v-else-if="cameraFailed"
+          class="lv-enlarge"
+          size="x-small"
+          variant="flat"
+          prepend-icon="refresh"
+          @click="emit('retry-camera')"
+        >Retry</v-btn>
+
+        <!-- The printer stopped itself: say why, right across the camera -->
+        <div
+          v-if="band"
+          class="lv-band"
+          :class="{ 'is-amber': printer.printerState !== 'error' && printer.state !== 'error' }"
+          role="alert"
+        >
+          <v-icon
+            class="lv-band-icon"
+            aria-hidden="true"
+          >error</v-icon>
+          <div class="lv-band-text">
+            <div class="lv-band-title">{{ band.title }}</div>
+            <div class="lv-band-message">{{ band.message }}</div>
+          </div>
+        </div>
       </div>
 
-      <!-- Running or paused job: percentage and time left lead -->
-      <template v-if="hasJob">
-        <div class="lv-figures">
-          <span class="lv-pct">{{ printer.progress !== null ? `${Math.floor(printer.progress)}%` : '–' }}</span>
-          <span
-            v-if="printer.remainingSeconds !== null"
-            class="lv-left"
-            :class="{ 'is-soon': finishingSoon }"
-          >{{ duration(printer.remainingSeconds) }}<span class="lv-left-unit"> left</span></span>
-          <span
-            v-if="printer.remainingSeconds !== null && printer.state === 'printing'"
-            class="lv-eta"
-            title="Expected completion"
-          >Done ~{{ eta(now, printer.remainingSeconds) }}</span>
-        </div>
+      <!-- Print info -->
+      <section class="lv-info">
         <div
-          class="lv-bar"
-          role="progressbar"
-          :aria-valuenow="Math.floor(printer.progress ?? 0)"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          :aria-label="`${printer.name} progress`"
+          v-if="printer.order && density !== 'compact'"
+          class="lv-customer"
+          :title="orderTitle"
         >
-          <span :style="{ width: `${Math.min(100, Math.max(0, printer.progress ?? 0))}%` }" />
-        </div>
-        <div
-          v-if="density !== 'compact' || wall"
-          class="lv-meta"
-        >
-          <span v-if="printer.layer !== null && printer.totalLayers">Layer {{ printer.layer }}/{{ printer.totalLayers }}</span>
-          <span v-if="printer.elapsedSeconds">{{ duration(printer.elapsedSeconds) }} elapsed</span>
-          <span v-if="printer.stateText && printer.state !== 'paused'">{{ printer.stateText }}</span>
-        </div>
-      </template>
-      <div
-        v-else
-        class="lv-idle"
-      >{{ idleText }}</div>
-    </section>
-
-    <!-- Filament (left) + temperatures (right) -->
-    <div class="lv-strip">
-      <LiveFilamentSlots
-        :slots="shownSlots(printer)"
-        :single-colour="printer.singleColour"
-        :detailed="density === 'detailed'"
-      />
-      <div
-        v-if="printer.online && printer.temperatures.length"
-        class="lv-temps"
-      >
-        <template v-if="density === 'detailed'">
           <span
-            v-for="t in printer.temperatures"
-            :key="t.name"
-            :class="{ 'is-heating': isHeating(t) }"
-          >{{ tempText(t) }}</span>
-        </template>
-        <v-tooltip
-          v-else
-          location="top"
-          :disabled="!temps.rest.length"
-        >
-          <template #activator="{ props: tip }">
+            v-if="printer.order.part"
+            class="lv-part"
+          ><v-icon v-if="standardCard" size="18" aria-hidden="true">inventory_2</v-icon> {{ printer.order.part === 'base' ? 'Base' : 'Figurine' }}</span>
+          <span class="lv-customer-name">{{ printer.order.customerName }}</span>
+          <template
+            v-for="u in printer.order.units"
+            :key="u.ref"
+          >
+            <a
+              v-if="u.operationsUrl"
+              :href="u.operationsUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="lv-unit"
+              title="Open this unit on the website (needs a website sign-in)"
+            >{{ shortUnit(u.ref) }}</a>
             <span
-              v-bind="tip"
-              class="lv-temps-main"
-              :tabindex="temps.rest.length ? 0 : -1"
-            >
-              <span
-                v-if="temps.nozzle"
-                :class="{ 'is-heating': isHeating(temps.nozzle) }"
-                :title="`${temps.nozzle.name} temperature`"
-              ><v-icon
-                size="13"
-                aria-hidden="true"
-              >thermostat</v-icon>{{ temps.nozzle.current ?? '–' }}°<span
-                v-if="temps.nozzle.target"
-                class="lv-target"
-              >/{{ temps.nozzle.target }}°</span></span>
-              <span
-                v-if="temps.bed"
-                :class="{ 'is-heating': isHeating(temps.bed) }"
-                title="Bed temperature"
-              ><v-icon
-                size="13"
-                aria-hidden="true"
-              >texture</v-icon>{{ temps.bed.current ?? '–' }}°<span
-                v-if="temps.bed.target"
-                class="lv-target"
-              >/{{ temps.bed.target }}°</span></span>
-            </span>
+              v-else
+              class="lv-unit"
+            >{{ shortUnit(u.ref) }}</span>
           </template>
+          <span
+            v-if="printer.order.shipBy"
+            class="lv-shipby"
+          ><v-icon v-if="standardCard" size="18" aria-hidden="true">calendar_month</v-icon> {{ standardCard ? `Ship ${shipDate}` : `Ship by ${printer.order.shipBy}` }}</span>
+        </div>
+
+        <div
+          v-if="printer.fileName"
+          class="lv-file"
+        >
+          <img
+            v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact' && !standardCard"
+            :src="thumbnail"
+            alt=""
+            class="lv-file-thumb is-zoomable"
+            role="button"
+            tabindex="0"
+            title="Click to enlarge"
+            @click="openImage(thumbnail, previewTitle)"
+            @keydown.enter="openImage(thumbnail, previewTitle)"
+          />
+          <span
+            class="lv-file-name"
+            :title="printer.fileName"
+          >{{ cleanFileName(printer.fileName) }}</span>
+        </div>
+
+        <!-- Running or paused job: percentage and time left lead -->
+        <template v-if="hasJob">
+          <div class="lv-figures">
+            <span class="lv-pct">{{ printer.progress !== null ? `${Math.floor(printer.progress)}%` : '–' }}</span>
+            <span
+              v-if="printer.remainingSeconds !== null"
+              class="lv-left"
+              :class="{ 'is-soon': finishingSoon }"
+            >{{ duration(printer.remainingSeconds) }}<span class="lv-left-unit"> left</span></span>
+            <span
+              v-if="!standardCard && printer.remainingSeconds !== null && printer.state === 'printing'"
+              class="lv-eta"
+              title="Expected completion"
+            >Done ~{{ eta(now, printer.remainingSeconds) }}</span>
+          </div>
+          <div v-if="standardCard && completion" class="lv-completion">
+            <span><v-icon size="20" aria-hidden="true">flag</v-icon> Done ~{{ completion.day }}</span>
+            <strong>{{ completion.time }}</strong>
+          </div>
           <div
-            v-for="t in printer.temperatures"
-            :key="t.name"
-          >{{ tempText(t) }}</div>
-        </v-tooltip>
+            class="lv-bar"
+            role="progressbar"
+            :aria-valuenow="Math.floor(printer.progress ?? 0)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-label="`${printer.name} progress`"
+          >
+            <span :style="{ width: `${Math.min(100, Math.max(0, printer.progress ?? 0))}%` }" />
+          </div>
+          <div
+            v-if="density !== 'compact' || wall"
+            class="lv-meta"
+          >
+            <span v-if="printer.layer !== null && printer.totalLayers"><v-icon v-if="standardCard" size="19" aria-hidden="true">layers</v-icon> {{ standardCard ? `L${printer.layer} / ${printer.totalLayers}` : `Layer ${printer.layer}/${printer.totalLayers}` }}</span>
+            <span v-if="standardCard ? printer.elapsedSeconds != null : printer.elapsedSeconds"><v-icon v-if="standardCard" size="19" aria-hidden="true">timer</v-icon> {{ duration(printer.elapsedSeconds ?? 0) }} elapsed</span>
+            <span v-if="printer.stateText && printer.state !== 'paused'">{{ printer.stateText }}</span>
+          </div>
+        </template>
+        <div
+          v-else
+          class="lv-idle"
+        >{{ idleText }}</div>
+      </section>
+
+      <!-- Filament (left) + temperatures (right) -->
+      <div class="lv-strip">
+        <LiveFilamentSlots
+          class="lv-filaments"
+          :slots="shownSlots(printer)"
+          :single-colour="printer.singleColour"
+          :detailed="density === 'detailed'"
+        />
+        <div
+          v-if="printer.online && printer.temperatures.length"
+          class="lv-temps"
+        >
+          <template v-if="density === 'detailed'">
+            <span
+              v-for="t in printer.temperatures"
+              :key="t.name"
+              :class="{ 'is-heating': isHeating(t) }"
+            >{{ tempText(t) }}</span>
+          </template>
+          <v-tooltip
+            v-else
+            location="top"
+            :disabled="!temps.rest.length"
+          >
+            <template #activator="{ props: tip }">
+              <span
+                v-bind="tip"
+                class="lv-temps-main"
+                :tabindex="temps.rest.length ? 0 : -1"
+              >
+                <span
+                  v-if="temps.nozzle"
+                  :class="{ 'is-heating': isHeating(temps.nozzle) }"
+                  :title="`${temps.nozzle.name} temperature`"
+                ><v-icon
+                  size="13"
+                  aria-hidden="true"
+                >thermostat</v-icon>{{ temps.nozzle.current ?? '–' }}°<span
+                  v-if="temps.nozzle.target"
+                  class="lv-target"
+                >/{{ temps.nozzle.target }}°</span></span>
+                <span
+                  v-if="temps.bed"
+                  :class="{ 'is-heating': isHeating(temps.bed) }"
+                  title="Bed temperature"
+                ><v-icon
+                  size="13"
+                  aria-hidden="true"
+                >texture</v-icon>{{ temps.bed.current ?? '–' }}°<span
+                  v-if="temps.bed.target"
+                  class="lv-target"
+                >/{{ temps.bed.target }}°</span></span>
+              </span>
+            </template>
+            <div
+              v-for="t in printer.temperatures"
+              :key="t.name"
+            >{{ tempText(t) }}</div>
+          </v-tooltip>
+        </div>
       </div>
     </div>
 
@@ -458,6 +465,7 @@ import LiveNextPrint from './LiveNextPrint.vue'
 import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
+  clockTime,
   displayStatus,
   duration,
   eta,
@@ -561,6 +569,24 @@ watch(
 const previewTitle = computed(() => (props.printer.fileName ? cleanFileName(props.printer.fileName) : `${props.printer.name} model preview`))
 
 const layout = computed(() => props.layout ?? 'grid')
+const standardCard = computed(() => props.density === 'standard' && layout.value === 'grid' && !props.wall)
+const completion = computed(() => {
+  const { remainingSeconds, state } = props.printer
+  if (remainingSeconds === null || state !== 'printing') return null
+  const done = props.now + remainingSeconds * 1000
+  return {
+    day: new Date(done).toLocaleDateString([], { weekday: 'short' }),
+    time: clockTime(done)
+  }
+})
+const shipDate = computed(() => {
+  const value = props.printer.order?.shipBy
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+})
 const status = computed(() => displayStatus(props.printer))
 const style = computed(() => STATUS_STYLES[status.value])
 const typeName = computed(() => {
@@ -598,6 +624,9 @@ const finishingSoon = computed(
 
 const camera = computed<{ state: 'live' | 'preview' | 'down' | 'none'; label: string; title: string }>(() => {
   if (!props.printer.online) return { state: 'down', label: 'Offline', title: 'Printer offline: no camera feed' }
+  if (standardCard.value && props.thumbnail && !props.cameraFailed) {
+    return { state: 'preview', label: 'Preview', title: 'Model preview' }
+  }
   if (props.cameraSrc && !props.cameraFailed) return { state: 'live', label: 'Camera', title: 'Camera feed connected' }
   if (props.cameraFailed) return { state: 'down', label: 'Camera lost', title: 'The camera feed stopped responding' }
   if (props.printer.camera) return { state: 'none', label: 'Connecting', title: 'Waiting for the camera feed' }
@@ -1282,6 +1311,181 @@ a.lv-unit {
 
   .lv-band-message {
     font-size: 1rem;
+  }
+}
+
+.lv-card-body {
+  display: contents;
+}
+
+.is-standard {
+  container-type: inline-size;
+  border-radius: 20px;
+  border-color: var(--lv-border-strong);
+}
+
+.is-standard:not(.has-critical):not(.has-warning)::before {
+  display: none;
+}
+
+.is-standard .lv-media {
+  margin: 0 12px;
+  border: 1px solid var(--lv-border-strong);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--lv-surface-2);
+}
+
+.is-standard .lv-media-thumb {
+  padding: 5%;
+  opacity: 1;
+}
+
+.is-standard .lv-name,
+.is-standard .lv-customer-name {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.is-standard .lv-customer {
+  align-items: center;
+  gap: 8px;
+}
+
+.is-standard .lv-customer-name {
+  order: -1;
+  overflow-wrap: anywhere;
+}
+
+.is-standard .lv-part,
+.is-standard .lv-shipby {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.is-standard .lv-part {
+  color: var(--lv-violet, #a5a2ff);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.is-standard .lv-shipby {
+  color: var(--lv-amber);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.is-standard .lv-figures {
+  align-items: center;
+  gap: clamp(8px, 2cqi, 24px);
+}
+
+.is-standard .lv-pct,
+.is-standard .lv-left {
+  font-size: clamp(1.25rem, 6cqi, 4.5rem);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.is-standard .lv-left {
+  border-inline-start: 1px solid var(--lv-border-strong);
+  padding-inline-start: clamp(8px, 2cqi, 24px);
+}
+
+.is-standard .lv-left-unit {
+  font-size: 0.42em;
+  font-weight: 650;
+}
+
+.is-standard .lv-bar {
+  height: 12px;
+  border-radius: 999px;
+}
+
+.is-standard .lv-bar > span {
+  border-radius: inherit;
+}
+
+.lv-completion {
+  display: grid;
+  gap: 3px;
+  color: var(--lv-text-2);
+  font-size: 0.9rem;
+}
+
+.lv-completion strong {
+  color: var(--lv-text);
+  font-size: clamp(1.2rem, 3cqi, 2.25rem);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (min-width: 740px) {
+  .is-standard .lv-card-body {
+    display: grid;
+    grid-template-columns: minmax(120px, 16%) auto minmax(0, 1fr) minmax(170px, 21%);
+    grid-template-areas:
+      "media head head head"
+      "media flag flag flag"
+      "media order order completion"
+      "media figures figures meta"
+      "media bar bar meta"
+      "media filaments file temps";
+    gap: 5px clamp(12px, 2cqi, 24px);
+    align-items: center;
+    padding: 14px;
+    min-height: 204px;
+  }
+
+  .is-standard .lv-info,
+  .is-standard .lv-strip {
+    display: contents;
+  }
+
+  .is-standard .lv-media {
+    grid-area: media;
+    align-self: stretch;
+    aspect-ratio: auto;
+    margin: 0;
+  }
+
+  .is-standard .lv-head { grid-area: head; padding: 0; min-height: 30px; }
+  .is-standard .lv-flag { grid-area: flag; margin: 0; }
+  .is-standard .lv-customer { grid-area: order; }
+  .is-standard .lv-figures,
+  .is-standard .lv-idle { grid-area: figures; }
+  .is-standard .lv-bar { grid-area: bar; }
+  .is-standard .lv-filaments { grid-area: filaments; }
+  .is-standard .lv-file { grid-area: file; }
+  .is-standard .lv-completion { grid-area: completion; }
+  .is-standard .lv-meta { grid-area: meta; }
+  .is-standard .lv-temps { grid-area: temps; }
+
+  .is-standard :is(.lv-completion, .lv-meta, .lv-temps) {
+    align-self: stretch;
+    border-inline-start: 1px solid var(--lv-border-strong);
+    padding: 6px 0 6px 12px;
+    margin: 0;
+  }
+
+  .is-standard .lv-meta {
+    display: grid;
+    align-content: center;
+    gap: 6px;
+    border-block-start: 1px solid var(--lv-border);
+  }
+
+  .is-standard .lv-temps {
+    border-block-start: 1px solid var(--lv-border);
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  .is-standard .lv-temps-main {
+    flex-wrap: wrap;
+    gap: 4px 10px;
   }
 }
 
