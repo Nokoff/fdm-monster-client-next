@@ -106,7 +106,74 @@
                   >T{{ n }}</v-btn>
                 </v-btn-toggle>
               </div>
-              <div class="lv-tangle-note">Only pauses that come straight after a tangle alert or a feeder wheel speed fault on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+              <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+            </v-card>
+          </v-menu>
+        </div>
+
+        <div
+          class="lv-plr"
+          :class="{ 'is-on': feeder.enabled }"
+          :title="feederTitle"
+        >
+          <v-switch
+            :model-value="feeder.enabled"
+            :loading="feederSaving"
+            :disabled="readonly || !feederLoaded || feederSaving"
+            color="success"
+            density="compact"
+            hide-details
+            inset
+            aria-label="Auto-resume false feeder wheel speed faults"
+            @update:model-value="setFeeder(!!$event)"
+          />
+          <span class="lv-plr-label">Auto-resume feeder faults</span>
+          <span class="lv-plr-heads">{{ feederSummary }}</span>
+          <v-menu :close-on-content-click="false">
+            <template #activator="{ props: menu }">
+              <v-btn
+                v-bind="menu"
+                icon="tune"
+                size="x-small"
+                variant="text"
+                title="Choose the toolheads whose feeder wheel speed faults are false"
+                aria-label="Choose toolheads for feeder fault auto-resume"
+              />
+            </template>
+            <v-card
+              class="lv-view-menu"
+              min-width="300"
+            >
+              <div class="lv-menu-label">Resume feeder fault pauses on these toolheads</div>
+              <div
+                v-if="!feeder.printers.length"
+                class="lv-tangle-empty"
+              >No Klipper printers</div>
+              <div
+                v-for="fp in feeder.printers"
+                :key="fp.printerId"
+                class="lv-tangle-row"
+              >
+                <span class="lv-tangle-name">{{ fp.name }}</span>
+                <v-btn-toggle
+                  :model-value="fp.extruders"
+                  multiple
+                  density="compact"
+                  variant="outlined"
+                  divided
+                  :disabled="readonly || feederSaving"
+                  @update:model-value="setFeederHeads(fp.printerId, $event)"
+                >
+                  <v-btn
+                    v-for="n in [0, 1, 2, 3]"
+                    :key="n"
+                    :value="n"
+                    size="small"
+                    :title="`Toolhead ${n + 1} on the printer (T${n}, extruder[${n}])`"
+                  >T{{ n }}</v-btn>
+                </v-btn-toggle>
+              </div>
+              <div class="lv-tangle-note">"The feeder detects an abnormal encoder wheel speed during filament loading." Only pauses that come straight after it on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
             </v-card>
           </v-menu>
         </div>
@@ -768,7 +835,7 @@ const tangleSummary = computed(() => {
 })
 const tangleTitle = computed(() => {
   const head = tangle.value.enabled
-    ? 'On: a print paused by a filament tangle alert or a feeder wheel speed fault on a chosen toolhead is resumed 15 s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.'
+    ? 'On: a print paused by a filament tangle alert on a chosen toolhead is resumed 15 s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.'
     : 'Off: prints paused by a tangle alert wait for you.'
   const recent = tangle.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
   return [head, ...recent].join('\n')
@@ -802,6 +869,54 @@ async function setTangleHeads(printerId: number, extruders: number[]) {
     showActionError('Could not save the toolheads for tangle auto-resume')
   } finally {
     tangleSaving.value = false
+  }
+}
+
+// ---- auto-resume of false U1 feeder wheel speed faults (own switch, own toolheads per printer) -------
+const feeder = ref<TangleResumeStatus>({ enabled: false, printers: [], events: [] })
+const feederLoaded = ref(false)
+const feederSaving = ref(false)
+const feederSummary = computed(() => {
+  const chosen = feeder.value.printers.filter((p) => p.extruders.length)
+  if (!chosen.length) return '· no toolheads chosen'
+  return '· ' + chosen.map((p) => `${p.name} ${p.extruders.map((n) => `T${n}`).join('/')}`).join(', ')
+})
+const feederTitle = computed(() => {
+  const head = feeder.value.enabled
+    ? 'On: a print paused by "The feeder detects an abnormal encoder wheel speed during filament loading" on a chosen toolhead is resumed 15 s later (for toolheads that give false faults). Other pauses are left alone; stops after 30 in an hour per printer.'
+    : 'Off: prints paused by a feeder wheel speed fault wait for you.'
+  const recent = feeder.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
+  return [head, ...recent].join('\n')
+})
+
+async function loadFeeder() {
+  try {
+    feeder.value = await FarmService.getFeederResume()
+    feederLoaded.value = true
+  } catch {
+    // keep the last known state
+  }
+}
+
+async function setFeeder(enabled: boolean) {
+  feederSaving.value = true
+  try {
+    feeder.value = await FarmService.setFeederResume(enabled)
+  } catch {
+    showActionError('Could not change auto-resume of feeder faults')
+  } finally {
+    feederSaving.value = false
+  }
+}
+
+async function setFeederHeads(printerId: number, extruders: number[]) {
+  feederSaving.value = true
+  try {
+    feeder.value = await FarmService.setFeederResumeToolheads(printerId, extruders ?? [])
+  } catch {
+    showActionError('Could not save the toolheads for feeder fault auto-resume')
+  } finally {
+    feederSaving.value = false
   }
 }
 
@@ -907,6 +1022,7 @@ async function poll() {
       void loadReadyQueue()
       void loadPowerLoss()
       void loadTangle()
+      void loadFeeder()
       if (Date.now() - aiLoadedAt >= AI_REFRESH_MS) void loadAi()
     } catch (e) {
       console.error('[LiveView] processing live data failed', e)

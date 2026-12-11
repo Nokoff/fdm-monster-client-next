@@ -236,6 +236,19 @@ export class FarmService extends BaseService {
     return await this.put<TangleResumeStatus>(`/api/v2/farm/live/tangle-resume/printers/${printerId}`, { extruders })
   }
 
+  /** The U1 feeder's false wheel_speed fault: its own switch and toolheads, same shape as the tangle ones */
+  static async getFeederResume() {
+    return await this.get<TangleResumeStatus>('/api/v2/farm/live/feeder-resume')
+  }
+
+  static async setFeederResume(enabled: boolean) {
+    return await this.put<TangleResumeStatus>('/api/v2/farm/live/feeder-resume', { enabled })
+  }
+
+  static async setFeederResumeToolheads(printerId: number, extruders: number[]) {
+    return await this.put<TangleResumeStatus>(`/api/v2/farm/live/feeder-resume/printers/${printerId}`, { extruders })
+  }
+
   static async getAiDetection() {
     return await this.get<{ printers: AiDetectionPrinter[] }>('/api/v2/farm/live/ai-detection')
   }
