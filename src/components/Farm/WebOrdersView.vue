@@ -669,7 +669,8 @@ function personalisation(u: HeartfeltUnit) {
     .join(' · ')
 }
 const canDownload = (u: HeartfeltUnit) =>
-  !!u.printFile?.approved && ['pending', 'stale', 'error'].includes(u.fileState)
+  (!!u.printFile?.approved || u.stage === 'ready_for_print' || u.stage === 'printing') &&
+  ['pending', 'stale', 'error'].includes(u.fileState)
 /** Printable means stage, not file: only Ready to Print units with their current file downloaded */
 const printable = (u: HeartfeltUnit) => u.stage === 'ready_for_print' && u.fileState === 'ready'
 const EARLY_STAGES = ['design_approved', 'awaiting_print_approval']
