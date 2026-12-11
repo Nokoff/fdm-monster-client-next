@@ -412,7 +412,9 @@
     <!-- Website units at Ready to Print, in the order to print them -->
     <LiveReadyQueue
       v-if="readyQueueAvailable"
+      v-model:expanded="readyQueueExpanded"
       :entries="upNextEntries"
+      :shown="visibleReadyEntries"
       :assigned-to="assignedTo"
       :images="unitImages"
       :downloading="downloading"
@@ -593,7 +595,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import {
   FarmService,
@@ -961,6 +963,7 @@ const nextPrints = ref<Record<number, NextPrintSuggestion[]>>({})
 const nextPrintsAvailable = ref(false)
 let nextPrintsAt = 0
 const unitImages = reactive<Record<string, string>>({})
+const unitImageRequests = new Map<string, { fileId: string | null; retryAt: number }>()
 const downloading = ref<string | null>(null)
 
 async function loadNextPrints() {
@@ -970,7 +973,6 @@ async function loadNextPrints() {
   try {
     nextPrints.value = await HeartfeltService.nextPrints()
     nextPrintsAvailable.value = true
-    loadUnitImages()
   } catch {
     // website integration not configured or unreachable: no suggestions
     nextPrints.value = {}
@@ -978,18 +980,27 @@ async function loadNextPrints() {
   }
 }
 
-function loadUnitImages() {
-  for (const s of Object.values(nextPrints.value).flatMap((list) => list.slice(0, 1))) loadUnitImage(s.ref)
-}
-
-function loadUnitImage(ref: string) {
-  if (ref in unitImages) return
-  unitImages[ref] = ''
-  HeartfeltService.thumbnailUrl(ref)
-    .then((url) => (unitImages[ref] = url))
-    .catch(() => {
-      // no picture in this file (or not downloaded yet)
-    })
+async function loadUnitImage(ref: string, fileId: string | null) {
+  const previous = unitImageRequests.get(ref)
+  if (previous?.fileId === fileId && previous.retryAt > Date.now()) return
+  if (previous?.fileId && previous.fileId !== fileId && unitImages[ref]) {
+    URL.revokeObjectURL(unitImages[ref])
+    delete unitImages[ref]
+  }
+  const request = { fileId, retryAt: Infinity }
+  unitImageRequests.set(ref, request)
+  try {
+    const url = await HeartfeltService.thumbnailUrl(ref)
+    if (unitImageRequests.get(ref) !== request) {
+      URL.revokeObjectURL(url)
+      return
+    }
+    if (unitImages[ref]) URL.revokeObjectURL(unitImages[ref])
+    unitImages[ref] = url
+    request.retryAt = fileId ? Infinity : Date.now() + 5 * 60_000
+  } catch {
+    request.retryAt = Date.now() + 60_000
+  }
 }
 
 function suggestionFor(p: LivePrinter) {
@@ -1015,6 +1026,7 @@ async function downloadRef(ref: string) {
 
 const webOrders = ref<HeartfeltOrder[]>([])
 const readyQueueAvailable = ref(false)
+const readyQueueExpanded = ref(false)
 let webOrdersAt = 0
 
 async function loadReadyQueue() {
@@ -1023,9 +1035,6 @@ async function loadReadyQueue() {
   try {
     webOrders.value = await HeartfeltService.orders(true)
     readyQueueAvailable.value = true
-    // Only downloaded files have a picture; the rest are tried again once their file is in
-    for (const e of readyQueueEntries.value.slice(0, 30)) if (e.fileReady) loadUnitImage(e.ref)
-    for (const e of readyQueueEntries.value) if (e.fileReady && e.sentToPrinterId) loadUnitImage(e.ref)
   } catch {
     // website integration not configured or unreachable: no queue
     readyQueueAvailable.value = false
@@ -1344,6 +1353,32 @@ function closeEnlarge() {
 
 const wall = ref(false)
 const isFullscreen = ref(false)
+const readyQueueLimit = computed(() => (wall.value ? 8 : 10))
+const visibleReadyEntries = computed(() =>
+  readyQueueExpanded.value && !wall.value
+    ? upNextEntries.value
+    : upNextEntries.value.slice(0, readyQueueLimit.value)
+)
+
+watch([visibleReadyEntries, readyQueueEntries, nextPrints, now], () => {
+  const candidates = new Map(readyQueueEntries.value.map((entry) => [entry.ref, entry.fileStorageId]))
+  const shown = new Set(visibleReadyEntries.value.map((entry) => entry.ref))
+  for (const entry of readyQueueEntries.value) {
+    if (entry.sentToPrinterId) shown.add(entry.ref)
+  }
+  for (const [suggestion] of Object.values(nextPrints.value)) {
+    if (!suggestion) continue
+    shown.add(suggestion.ref)
+    if (!candidates.has(suggestion.ref)) candidates.set(suggestion.ref, null)
+  }
+  for (const ref of unitImageRequests.keys()) {
+    if (candidates.has(ref)) continue
+    unitImageRequests.delete(ref)
+    if (unitImages[ref]) URL.revokeObjectURL(unitImages[ref])
+    delete unitImages[ref]
+  }
+  for (const ref of shown) void loadUnitImage(ref, candidates.get(ref) ?? null)
+})
 
 async function enterWall() {
   wall.value = true
@@ -1533,7 +1568,8 @@ onUnmounted(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
-  Object.values(unitImages).forEach((u) => u && URL.revokeObjectURL(u))
+  unitImageRequests.clear()
+  Object.values(unitImages).forEach((u) => URL.revokeObjectURL(u))
 })
 </script>
 

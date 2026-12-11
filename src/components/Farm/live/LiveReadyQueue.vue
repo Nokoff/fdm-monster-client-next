@@ -289,6 +289,7 @@ const openImage = useLiveImage()
 
 const props = defineProps<{
   entries: ReadyQueueEntry[]
+  shown: ReadyQueueEntry[]
   /** Unit ref → name of the printer it is suggested for next */
   assignedTo: Record<string, string>
   images: Record<string, string>
@@ -391,9 +392,8 @@ function onDrop(e: DragEvent) {
   if (unitRef && wasOver) emit('unsend', unitRef)
 }
 
-const expanded = ref(false)
+const expanded = defineModel<boolean>('expanded', { default: false })
 const limit = computed(() => (props.wall ? 8 : 10))
-const shown = computed(() => (expanded.value && !props.wall ? props.entries : props.entries.slice(0, limit.value)))
 
 </script>
 

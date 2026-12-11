@@ -360,6 +360,7 @@ export interface ReadyQueueEntry {
   operationsUrl: string | null
   /** The farm has downloaded the 3MF, so it can be downloaded from here */
   fileReady: boolean
+  fileStorageId: HeartfeltUnit['fileStorageId']
   fileState: HeartfeltUnit['fileState']
   needsSlicing: boolean
   /** Printer the colour count sends it to, e.g. "Snapmaker U1" */
@@ -415,6 +416,7 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         express: o.priority === 'express',
         operationsUrl: u.operationsUrl,
         fileReady: u.fileState === 'ready' && !!u.fileStorageId,
+        fileStorageId: u.fileState === 'ready' ? u.fileStorageId : null,
         fileState: u.fileState,
         needsSlicing: u.printFile?.kind === 'project',
         goesTo: u.route?.label ?? null,

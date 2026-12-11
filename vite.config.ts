@@ -32,7 +32,7 @@ export default defineConfig({
     // https://github.com/vuetifyjs/vuetify-loader/tree/master/packages/vite-plugin#readme
     Vuetify({
       autoImport: true,
-      styles: {
+      styles: process.env.VITEST ? 'none' : {
         configFile: 'src/styles/settings.scss'
       }
     }),
