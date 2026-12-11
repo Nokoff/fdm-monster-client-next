@@ -51,6 +51,7 @@ export class ServerApi {
   static readonly deletePrinterFromTagRoute = ServerApi.addPrinterToTagRoute
 
   static readonly getPrinterRoute = (id: number) => `${ServerApi.printerRoute}/${id}`
+  static readonly getPrinterEventLogRoute = (id: number) => `${ServerApi.getPrinterRoute(id)}/event-log`
   static readonly postPrinterDisabledReasonRoute = (id: number) =>
     `${ServerApi.printerRoute}/${id}/disabled-reason`
   static readonly getPrinterLoginDetailsRoute = (id: number) =>

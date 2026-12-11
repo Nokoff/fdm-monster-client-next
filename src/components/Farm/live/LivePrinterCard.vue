@@ -60,6 +60,15 @@
         :tone="style.tone"
         :icon="style.icon"
       />
+      <v-btn
+        v-if="!wall"
+        icon="history"
+        size="x-small"
+        variant="text"
+        :aria-label="`View ${printer.name} event log`"
+        title="View printer event log"
+        @click="emit('view-logs')"
+      />
       <v-menu
         v-if="!wall"
         location="bottom end"
@@ -506,6 +515,7 @@ const emit = defineEmits<{
   focus: []
   enlarge: []
   'view-printer': []
+  'view-logs': []
   download: []
   /** A Ready to Print unit was dropped on this card: it was sent to this printer */
   'drop-unit': [ref: string]

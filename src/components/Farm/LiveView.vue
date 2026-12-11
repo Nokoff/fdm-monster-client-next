@@ -429,6 +429,43 @@
       @drag-end="draggingRef = null"
     />
 
+    <!-- Printer event history -->
+    <v-dialog
+      :model-value="eventLogTarget !== null"
+      max-width="720"
+      :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      @update:model-value="(v: boolean) => !v && closeEventLog()"
+    >
+      <v-card v-if="eventLogTarget" class="lv-enlarged">
+        <div class="lv-enlarged-head">
+          <div>
+            <strong>{{ eventLogTarget.name }} event log</strong>
+            <div class="text-caption text-medium-emphasis">Recent events captured while the server is running</div>
+          </div>
+          <v-spacer />
+          <v-btn icon="refresh" size="small" variant="text" aria-label="Refresh event log" :loading="eventLogLoading" @click="loadPrinterEventLog()" />
+          <v-btn icon="close" size="small" variant="text" aria-label="Close event log" @click="closeEventLog()" />
+        </div>
+        <div class="pa-4">
+          <v-select v-model="eventLogFilter" :items="eventLogFilters" label="Filter events" density="compact" variant="outlined" hide-details class="mb-3" />
+          <div v-if="eventLogError" class="text-error text-body-2">{{ eventLogError }}</div>
+          <div v-else-if="eventLogLoading && !printerEventLogs.length" class="text-body-2 text-medium-emphasis">Loading events…</div>
+          <div v-else-if="!filteredPrinterEventLogs.length" class="text-body-2 text-medium-emphasis py-4 text-center">
+            {{ printerEventLogs.length ? 'No events match this filter.' : 'No recent events recorded for this printer.' }}
+          </div>
+          <v-list v-else lines="two" density="compact" class="lv-event-log">
+            <v-list-item v-for="entry in filteredPrinterEventLogs" :key="entry.id">
+              <template #prepend><v-icon :color="eventLogColor(entry.type)">{{ eventLogIcon(entry.type) }}</v-icon></template>
+              <v-list-item-title>{{ entry.title }}</v-list-item-title>
+              <v-list-item-subtitle>
+                {{ new Date(entry.timestamp).toLocaleString() }}<template v-if="entry.detail"> · {{ entry.detail }}</template>
+              </v-list-item-subtitle>
+            </v-list-item>
+          </v-list>
+        </div>
+      </v-card>
+    </v-dialog>
+
     <!-- Enlarged camera -->
     <v-dialog
       :model-value="enlargeId !== null"
@@ -594,6 +631,27 @@ import { useAlertAcks, useLivePrefs, type LiveFilter, type LiveSort } from './li
 import { LIVE_IMAGE_KEY } from './live/live-image'
 
 const rootRef = ref<HTMLElement>()
+
+type PrinterEventLogEntry = { id: string; timestamp: number; type: string; title: string; detail?: string }
+const eventLogTarget = ref<{ printerId: number; name: string } | null>(null)
+const printerEventLogs = ref<PrinterEventLogEntry[]>([])
+const eventLogLoading = ref(false)
+const eventLogError = ref('')
+const eventLogFilter = ref('all')
+let eventLogRefreshTimer: number | undefined
+const eventLogFilters = [
+  { title: 'All events', value: 'all' },
+  { title: 'Pauses', value: 'paused' },
+  { title: 'Resumes', value: 'resumed' },
+  { title: 'Errors and connection loss', value: 'error' },
+  { title: 'Connection restored', value: 'status' },
+  { title: 'Print started', value: 'started' },
+  { title: 'Print completed', value: 'completed' },
+  { title: 'Print stopped', value: 'stopped' }
+]
+const filteredPrinterEventLogs = computed(() => eventLogFilter.value === 'all'
+  ? printerEventLogs.value
+  : printerEventLogs.value.filter(entry => entry.type === eventLogFilter.value))
 
 // Thumbnails anywhere on the page enlarge in one shared viewer
 const imageView = ref<{ src: string; title?: string } | null>(null)
@@ -1360,6 +1418,7 @@ function cardEvents(p: LivePrinter) {
     focus: () => (focusId.value = p.printerId),
     enlarge: () => void openEnlarge(p),
     'view-printer': () => viewPrinter(p),
+    'view-logs': () => void openEventLog(p),
     download: () => {
       const s = suggestionFor(p)
       if (s) void downloadFile(s)
@@ -1369,6 +1428,46 @@ function cardEvents(p: LivePrinter) {
     'unit-drag-start': (unitRef: string) => (draggingRef.value = unitRef),
     'unit-drag-end': () => (draggingRef.value = null)
   }
+}
+
+async function openEventLog(p: LivePrinter) {
+  if (eventLogRefreshTimer) window.clearInterval(eventLogRefreshTimer)
+  eventLogTarget.value = { printerId: p.printerId, name: p.name }
+  eventLogFilter.value = 'all'
+  printerEventLogs.value = []
+  eventLogError.value = ''
+  await loadPrinterEventLog()
+  eventLogRefreshTimer = window.setInterval(() => void loadPrinterEventLog(), 5000)
+}
+
+function closeEventLog() {
+  if (eventLogRefreshTimer) window.clearInterval(eventLogRefreshTimer)
+  eventLogRefreshTimer = undefined
+  eventLogTarget.value = null
+  printerEventLogs.value = []
+  eventLogError.value = ''
+}
+
+async function loadPrinterEventLog() {
+  const target = eventLogTarget.value
+  if (!target || eventLogLoading.value) return
+  eventLogLoading.value = true
+  eventLogError.value = ''
+  try {
+    printerEventLogs.value = await PrintersService.getPrinterEventLog(target.printerId)
+  } catch {
+    eventLogError.value = 'Could not load this printer’s event log.'
+  } finally {
+    eventLogLoading.value = false
+  }
+}
+
+function eventLogIcon(type: string) {
+  return ({ paused: 'pause_circle', resumed: 'play_circle', started: 'print', completed: 'task_alt', error: 'error', stopped: 'stop_circle' } as Record<string, string>)[type] ?? 'info'
+}
+
+function eventLogColor(type: string) {
+  return ({ paused: 'warning', resumed: 'success', started: 'info', completed: 'success', error: 'error', stopped: 'medium-emphasis' } as Record<string, string>)[type] ?? 'medium-emphasis'
 }
 
 function viewPrinter(p: LivePrinter) {
@@ -1427,6 +1526,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  if (eventLogRefreshTimer) window.clearInterval(eventLogRefreshTimer)
   clearInterval(pollTimer)
   clearInterval(clockTimer)
   clearInterval(tickTimer)

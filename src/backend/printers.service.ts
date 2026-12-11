@@ -32,6 +32,16 @@ export class PrintersService extends BaseService {
     return await this.get<PrinterDto[]>(path);
   }
 
+  static async getPrinterEventLog(printerId: number) {
+    return await this.get<{
+      id: string
+      timestamp: number
+      type: string
+      title: string
+      detail?: string
+    }[]>(ServerApi.getPrinterEventLogRoute(printerId))
+  }
+
   static async stopPrintJob(printerId: number) {
     const path = ServerApi.printerStopJobRoute(printerId)
     return await this.post(path)
