@@ -44,7 +44,7 @@ export class PrintersService extends BaseService {
 
   static async stopPrintJob(printerId: number) {
     const path = ServerApi.printerStopJobRoute(printerId)
-    return await this.post(path)
+    return await this.post(path, undefined, { timeout: 10_000 })
   }
 
   static async pausePrintJob(printerId: number) {

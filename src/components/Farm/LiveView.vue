@@ -562,6 +562,7 @@
     <!-- Stop confirmation -->
     <v-dialog
       :model-value="stopTarget !== null"
+      :persistent="stopping"
       max-width="440"
       @update:model-value="(v: boolean) => !v && (stopTarget = null)"
     >
@@ -575,8 +576,9 @@
           <v-spacer />
           <v-btn
             variant="text"
+            :disabled="stopping"
             @click="stopTarget = null"
-          >Keep printing</v-btn>
+          >Close</v-btn>
           <v-btn
             color="error"
             variant="flat"
@@ -1458,7 +1460,9 @@ function cardEvents(p: LivePrinter) {
     'camera-error': () => (cameraFailed[p.printerId] = true),
     'retry-camera': () => retryCamera(p),
     'toggle-pause': () => togglePause(p),
-    stop: () => (stopTarget.value = p),
+    stop: () => {
+      if (!stopping.value) stopTarget.value = p
+    },
     focus: () => (focusId.value = p.printerId),
     enlarge: () => void openEnlarge(p),
     'view-printer': () => viewPrinter(p),
@@ -1547,16 +1551,17 @@ const stopTarget = ref<LivePrinter | null>(null)
 const stopping = ref(false)
 async function confirmStop() {
   const p = stopTarget.value
-  if (!p) return
+  if (!p || stopping.value) return
   stopping.value = true
   try {
     await PrintersService.stopPrintJob(p.printerId)
     stopTarget.value = null
-    setTimeout(poll, 1500)
   } catch {
-    showActionError(`Could not stop the print on ${p.name}`)
+    stopTarget.value = null
+    showActionError(`Stop could not be confirmed for ${p.name}. Check the printer before trying again.`)
   } finally {
     stopping.value = false
+    setTimeout(poll, 1500)
   }
 }
 

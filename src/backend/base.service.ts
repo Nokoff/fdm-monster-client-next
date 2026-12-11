@@ -14,9 +14,9 @@ export class BaseService {
     return response.data
   }
 
-  protected static async post<T>(path: string, body?: any) {
+  protected static async post<T>(path: string, body?: any, config?: AxiosRequestConfig) {
     const httpClient = await getHttpClient(true)
-    const response = await httpClient.post<T>(path, body)
+    const response = await httpClient.post<T>(path, body, config)
     return response.data
   }
 

@@ -142,7 +142,7 @@
         >+{{ moreFlags }}</span>
       </div>
 
-      <!-- Camera: a clean picture, only a small status chip, enlarge and the error band -->
+      <!-- Camera or model preview with status overlays -->
       <div class="lv-media">
         <img
           v-if="cameraSrc && !cameraFailed && !(standardCard && thumbnail)"
@@ -217,6 +217,10 @@
             <div class="lv-band-message">{{ band.message }}</div>
           </div>
         </div>
+        <div
+          v-else-if="initializing"
+          class="lv-initializing"
+        >Initializing</div>
       </div>
 
       <!-- Print info -->
@@ -591,6 +595,9 @@ const shipDate = computed(() => {
     : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 })
 const status = computed(() => displayStatus(props.printer))
+const initializing = computed(
+  () => props.printer.layer === 0 && (status.value === 'printing' || status.value === 'heating')
+)
 const turnaround = computed(() => turnaroundPriority(status.value, props.hasWaitingWork))
 const style = computed(() => {
   const base = STATUS_STYLES[status.value]
@@ -933,6 +940,21 @@ a.lv-order:hover {
   z-index: 3;
   background: rgba(0, 0, 0, 0.55) !important;
   color: rgba(255, 255, 255, 0.9) !important;
+}
+
+.lv-initializing {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: rgba(11, 13, 16, 0.88);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 /* Error that paused the print: a red band across the middle of the camera */
