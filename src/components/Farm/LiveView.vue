@@ -106,7 +106,7 @@
                   >T{{ n }}</v-btn>
                 </v-btn-toggle>
               </div>
-              <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+              <div class="lv-tangle-note">Only pauses that come straight after a tangle alert or a feeder wheel speed fault on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
             </v-card>
           </v-menu>
         </div>
@@ -768,7 +768,7 @@ const tangleSummary = computed(() => {
 })
 const tangleTitle = computed(() => {
   const head = tangle.value.enabled
-    ? 'On: a print paused by a filament tangle alert on a chosen toolhead is resumed 15 s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.'
+    ? 'On: a print paused by a filament tangle alert or a feeder wheel speed fault on a chosen toolhead is resumed 15 s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.'
     : 'Off: prints paused by a tangle alert wait for you.'
   const recent = tangle.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
   return [head, ...recent].join('\n')
