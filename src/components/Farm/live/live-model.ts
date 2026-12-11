@@ -30,13 +30,21 @@ export const STATUS_STYLES: Record<DisplayStatus, StatusStyle> = {
   printing: { label: 'Printing', icon: 'print', tone: 'green' },
   heating: { label: 'Heating', icon: 'local_fire_department', tone: 'blue' },
   paused: { label: 'Paused', icon: 'pause_circle', tone: 'amber' },
-  complete: { label: 'Finished', icon: 'task_alt', tone: 'teal' },
+  complete: { label: 'Finished', icon: 'task_alt', tone: 'amber' },
   idle: { label: 'Idle', icon: 'radio_button_unchecked', tone: 'grey' },
   cancelled: { label: 'Cancelled', icon: 'cancel', tone: 'grey' },
   error: { label: 'Error', icon: 'error', tone: 'red' },
   offline: { label: 'Offline', icon: 'cloud_off', tone: 'muted' },
   disabled: { label: 'Disabled', icon: 'block', tone: 'muted' },
   unknown: { label: 'Unknown', icon: 'help', tone: 'muted' }
+}
+
+export function turnaroundPriority(status: DisplayStatus, hasWaitingWork: boolean) {
+  if (!hasWaitingWork) return undefined
+  if (status === 'complete') return { tone: 'red', action: 'Clear the bed · work is queued' } as const
+  if (status === 'idle' || status === 'cancelled') {
+    return { tone: 'amber', action: 'Start the next job · work is queued' } as const
+  }
 }
 
 export function isHeating(t: { current: number | null; target: number | null }) {

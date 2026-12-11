@@ -9,7 +9,7 @@
       :key="s.key"
       type="button"
       class="lv-stat"
-      :class="[s.tone ? `tone-${s.tone}` : null, { 'is-active': s.filter && activeFilter === s.filter, 'is-zero': !s.value && s.dimWhenZero }]"
+      :class="[s.tone ? `tone-${s.tone}` : null, { 'is-active': s.filter && activeFilter === s.filter, 'is-zero': !s.value && s.dimWhenZero, 'needs-turnaround': s.urgent && s.value > 0 }]"
       :disabled="!s.filter"
       :title="s.title"
       @click="s.filter && emit('filter', s.filter)"
@@ -49,13 +49,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { LivePrinter } from '@/backend/farm.service'
-import { displayStatus, duration, eta, type LiveAlert, type StatusStyle } from './live-model'
+import { displayStatus, duration, eta, turnaroundPriority, type LiveAlert, type StatusStyle } from './live-model'
 import type { LiveFilter } from './live-prefs'
 
 const props = defineProps<{
   printers: LivePrinter[]
   alertsByPrinter: Map<number, LiveAlert[]>
   queueCount: number | null
+  hasWaitingWork: boolean
   now: number
   activeFilter: LiveFilter
 }>()
@@ -69,6 +70,7 @@ interface Stat {
   display?: string
   icon: string
   tone?: StatusStyle['tone']
+  urgent?: boolean
   filter?: LiveFilter
   title: string
   dimWhenZero?: boolean
@@ -84,6 +86,8 @@ const stats = computed<Stat[]>(() => {
   ).length
   const utilisation = enabled.length ? Math.round((printing / enabled.length) * 100) : 0
   const disabled = props.printers.length - enabled.length
+  const finished = turnaroundPriority('complete', props.hasWaitingWork)
+  const idle = turnaroundPriority('idle', props.hasWaitingWork)
   const list: Stat[] = [
     {
       key: 'total',
@@ -94,8 +98,8 @@ const stats = computed<Stat[]>(() => {
       title: disabled ? `${enabled.length} enabled, ${disabled} disabled` : `${enabled.length} printers`
     },
     { key: 'printing', label: 'Printing', value: printing, icon: 'play_circle', tone: 'green', filter: 'printing', title: 'Printing or heating up', dimWhenZero: true },
-    { key: 'finished', label: 'Finished', value: count('complete'), icon: 'task_alt', tone: 'teal', filter: 'finished', title: 'Finished: bed needs clearing', dimWhenZero: true },
-    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), icon: 'radio_button_unchecked', tone: 'grey', filter: 'idle', title: 'Idle: available for a job', dimWhenZero: true },
+    { key: 'finished', label: 'Finished', value: count('complete'), icon: 'task_alt', tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished: bed needs clearing', dimWhenZero: true, urgent: !!finished },
+    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), icon: 'radio_button_unchecked', tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, urgent: !!idle },
     { key: 'paused', label: 'Paused', value: count('paused'), icon: 'pause_circle', tone: 'amber', filter: 'paused', title: 'Paused', dimWhenZero: true },
     { key: 'offline', label: 'Offline', value: count('offline', 'unknown'), icon: 'cloud_off', tone: 'muted', filter: 'offline', title: 'Offline or status unknown', dimWhenZero: true },
     {
@@ -170,6 +174,12 @@ button.lv-stat:not(:disabled) {
 
 button.lv-stat:not(:disabled):hover {
   background: var(--lv-surface-2);
+}
+
+.lv-stat.needs-turnaround,
+button.lv-stat.needs-turnaround:not(:disabled):hover {
+  background: color-mix(in srgb, var(--lv-tone) 15%, var(--lv-surface));
+  box-shadow: inset 0 3px var(--lv-tone);
 }
 
 button.lv-stat:focus-visible {

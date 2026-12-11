@@ -319,6 +319,7 @@
       :printers="printers"
       :alerts-by-printer="alertsByPrinter"
       :queue-count="queueCount"
+      :has-waiting-work="hasWaitingWork"
       :now="now"
       :active-filter="wall ? 'all' : prefs.filter"
       @filter="setFilter"
@@ -1067,6 +1068,10 @@ const upNextEntries = computed(() => {
   return readyQueueEntries.value.filter((e) => !sent.has(e.ref))
 })
 
+const hasWaitingWork = computed(
+  () => (queueCount.value ?? 0) > 0 || upNextEntries.value.some((entry) => entry.fileReady)
+)
+
 const sendTargets = computed(() =>
   printers.value.filter((p) => p.enabled).map((p) => ({ id: p.printerId, name: p.name }))
 )
@@ -1428,6 +1433,7 @@ function cardProps(p: LivePrinter) {
   const s = suggestionFor(p)
   return {
     printer: p,
+    hasWaitingWork: hasWaitingWork.value,
     alerts: alertsByPrinter.value.get(p.printerId) ?? [],
     now: now.value,
     cameraSrc: cameraSrc(p),

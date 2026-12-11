@@ -10,6 +10,7 @@
         'is-standard': standardCard,
         'has-critical': worst === 'critical',
         'has-warning': worst === 'warning',
+        'needs-turnaround': turnaround,
         'is-drop-ready': canDrop && dragging,
         'is-drop-over': canDrop && dropOver
       }
@@ -476,6 +477,7 @@ import {
   isUnitDrag,
   splitTemperatures,
   STATUS_STYLES,
+  turnaroundPriority,
   UNIT_DRAG_TYPE,
   tempText,
   worstSeverity,
@@ -489,6 +491,7 @@ const openImage = useLiveImage()
 
 const props = defineProps<{
   printer: LivePrinter
+  hasWaitingWork: boolean
   alerts: LiveAlert[]
   density: LiveDensity
   layout?: 'grid' | 'focus'
@@ -588,7 +591,11 @@ const shipDate = computed(() => {
     : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 })
 const status = computed(() => displayStatus(props.printer))
-const style = computed(() => STATUS_STYLES[status.value])
+const turnaround = computed(() => turnaroundPriority(status.value, props.hasWaitingWork))
+const style = computed(() => {
+  const base = STATUS_STYLES[status.value]
+  return { ...base, tone: turnaround.value?.tone ?? base.tone }
+})
 const typeName = computed(() => {
   const n = getPrinterTypeName(props.printer.printerType)
   return n && n !== 'Unknown' ? n : null
@@ -635,6 +642,7 @@ const camera = computed<{ state: 'live' | 'preview' | 'down' | 'none'; label: st
 })
 
 const idleText = computed(() => {
+  if (turnaround.value) return turnaround.value.action
   const p = props.printer
   switch (status.value) {
     case 'disabled':
@@ -698,6 +706,19 @@ const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
 
 .lv-card.has-warning {
   border-color: color-mix(in srgb, var(--lv-amber) 40%, transparent);
+}
+
+.lv-card.needs-turnaround:not(.has-critical) {
+  border-color: color-mix(in srgb, var(--lv-tone) 65%, transparent);
+}
+
+.lv-card.needs-turnaround::before {
+  height: 5px;
+}
+
+.lv-card.needs-turnaround .lv-idle {
+  color: var(--lv-tone);
+  font-weight: 700;
 }
 
 /* While a Ready to Print unit is dragged: every card is a drop target; the camera and controls don't catch it */
