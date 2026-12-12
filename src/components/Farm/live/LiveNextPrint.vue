@@ -3,11 +3,11 @@
     class="lv-next"
     :class="{ 'is-compact': compact }"
   >
-    <div class="lv-next-label">{{ label }}</div>
     <div
       v-if="!suggestion"
       class="lv-next-none"
-    >No upcoming job matched to this printer</div>
+      title="No upcoming job matched to this printer"
+    >Up next: Unassigned</div>
     <div
       v-else
       class="lv-next-row"
@@ -28,6 +28,7 @@
           class="lv-next-title"
           :title="`${suggestion.customerName} · ${suggestion.ref}${suggestion.itemName ? ` · ${suggestion.itemName}` : ''}`"
         >
+          <span class="lv-next-label">{{ label }}:</span>
           <span class="lv-next-order">#{{ suggestion.orderNumber }} {{ shortUnit(suggestion.ref) }}</span>
           <span
             v-if="suggestion.itemName"
@@ -133,21 +134,16 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 
 <style scoped>
 .lv-next {
-  padding: 8px 12px;
-  border-top: 1px solid var(--lv-border);
+  padding: 3px 10px 4px;
 }
 
 .lv-next-label {
-  font-size: 0.68rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  margin-right: 4px;
   color: var(--lv-text-3);
-  margin-bottom: 4px;
 }
 
 .lv-next-none {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   color: var(--lv-text-2);
 }
 
@@ -224,6 +220,36 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 }
 
 .lv-next.is-compact {
-  padding: 6px 10px;
+  padding-block: 2px 3px;
+}
+
+@container lvcard (max-width: 359.98px) {
+  .lv-next {
+    padding-inline: 8px;
+  }
+
+  .lv-next-img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .lv-next-row {
+    gap: 6px;
+  }
+
+  .lv-next-title {
+    font-size: 0.78rem;
+  }
+}
+
+@container lvcard (max-width: 279.98px) {
+  .lv-next {
+    padding-inline: 6px;
+  }
+
+  .lv-next-img,
+  .lv-next-meta {
+    display: none;
+  }
 }
 </style>

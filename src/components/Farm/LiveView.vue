@@ -1336,17 +1336,22 @@ const visible = computed(() => {
   return [...list].sort(sorters[prefs.sort])
 })
 
+/** The narrowest a printer card stays usable; columns are only dropped once cards reach this */
+const MIN_CARD_PX = 240
+
 const gridStyle = computed(() => {
-  if (xs.value) return { gridTemplateColumns: 'minmax(0, 1fr)' }
-  if (!wall.value && prefs.density === 'standard' && !prefs.columns) {
-    return { gridTemplateColumns: 'minmax(0, 1fr)' }
+  if (wall.value) {
+    return {
+      gridTemplateColumns: prefs.columns
+        ? `repeat(${prefs.columns}, minmax(0, 1fr))`
+        : 'repeat(auto-fill, minmax(min(380px, 100%), 1fr))'
+    }
   }
-  const min = wall.value ? 380 : { compact: 260, standard: 340, detailed: 420 }[prefs.density]
-  return {
-    gridTemplateColumns: prefs.columns
-      ? `repeat(${prefs.columns}, minmax(0, 1fr))`
-      : `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`
-  }
+  // Most cards on a row: the chosen number, else four at Standard, else as many as fit
+  const most = prefs.columns || (prefs.density === 'standard' ? 4 : 0)
+  const min = !prefs.columns && prefs.density === 'detailed' ? 420 : MIN_CARD_PX
+  const share = most ? `max(${min}px, (100% - ${most - 1} * var(--lv-gap)) / ${most})` : `${min}px`
+  return { gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${share}), 1fr))` }
 })
 
 function setFilter(f: LiveFilter) {
@@ -1972,9 +1977,11 @@ onUnmounted(() => {
 }
 
 .lv-grid {
+  --lv-gap: clamp(6px, 0.7vw, 12px);
   display: grid;
-  gap: 12px;
-  align-items: stretch;
+  gap: var(--lv-gap);
+  /* Each card is as tall as its own content */
+  align-items: start;
 }
 
 /* Data that stopped updating: dim the cards so nobody trusts a frozen picture */
@@ -2076,10 +2083,14 @@ onUnmounted(() => {
   font-size: 1.1rem;
 }
 
-@media (max-width: 599.98px) {
+/* Smaller screens give the margins to the cards */
+@media (max-width: 1439.98px) {
   .live-root {
     padding: 8px 8px 16px;
   }
+}
+
+@media (max-width: 599.98px) {
 
   .lv-filters {
     order: 5;

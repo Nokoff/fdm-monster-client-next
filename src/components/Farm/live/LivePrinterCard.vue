@@ -38,7 +38,10 @@
           :aria-label="printer.online ? 'Connected' : 'Not connected'"
         />
         <div class="lv-head-name">
-          <h3 class="lv-name">{{ printer.name }}</h3>
+          <h3
+            class="lv-name"
+            :title="typeName ? `${printer.name} · ${typeName}` : printer.name"
+          >{{ printer.name }}</h3>
           <span
             v-if="typeName && density !== 'compact'"
             class="lv-type"
@@ -61,9 +64,11 @@
           :label="style.label"
           :tone="style.tone"
           :icon="style.icon"
+          :title="style.label"
         />
         <v-btn
           v-if="!wall"
+          class="lv-logs-btn"
           icon="history"
           size="x-small"
           variant="text"
@@ -85,6 +90,11 @@
             />
           </template>
           <v-list density="compact">
+            <v-list-item
+              prepend-icon="history"
+              title="Printer event log"
+              @click="emit('view-logs')"
+            />
             <v-list-item
               v-if="layout !== 'focus'"
               prepend-icon="center_focus_strong"
@@ -233,7 +243,7 @@
           <span
             v-if="printer.order.part"
             class="lv-part"
-          ><v-icon v-if="standardCard" size="18" aria-hidden="true">inventory_2</v-icon> {{ printer.order.part === 'base' ? 'Base' : 'Figurine' }}</span>
+          ><v-icon size="13" aria-hidden="true">inventory_2</v-icon>{{ printer.order.part === 'base' ? 'Base' : 'Figurine' }}</span>
           <span class="lv-customer-name">{{ printer.order.customerName }}</span>
           <template
             v-for="u in printer.order.units"
@@ -255,7 +265,8 @@
           <span
             v-if="printer.order.shipBy"
             class="lv-shipby"
-          ><v-icon v-if="standardCard" size="18" aria-hidden="true">calendar_month</v-icon> {{ standardCard ? `Ship ${shipDate}` : `Ship by ${printer.order.shipBy}` }}</span>
+            :title="`Ship by ${printer.order.shipBy}`"
+          ><v-icon size="13" aria-hidden="true">local_shipping</v-icon><span class="lv-word">Ship&nbsp;</span>{{ shipDate }}</span>
         </div>
 
         <div
@@ -281,22 +292,20 @@
 
         <!-- Running or paused job: percentage and time left lead -->
         <template v-if="hasJob">
-          <div class="lv-figures">
-            <span class="lv-pct">{{ printer.progress !== null ? `${Math.floor(printer.progress)}%` : '–' }}</span>
-            <span
-              v-if="printer.remainingSeconds !== null"
-              class="lv-left"
-              :class="{ 'is-soon': finishingSoon }"
-            >{{ duration(printer.remainingSeconds) }}<span class="lv-left-unit"> left</span></span>
-            <span
-              v-if="!standardCard && printer.remainingSeconds !== null && printer.state === 'printing'"
-              class="lv-eta"
+          <div class="lv-headline">
+            <div class="lv-figures">
+              <span class="lv-pct">{{ printer.progress !== null ? `${Math.floor(printer.progress)}%` : '–' }}</span>
+              <span
+                v-if="printer.remainingSeconds !== null"
+                class="lv-left"
+                :class="{ 'is-soon': finishingSoon }"
+              >{{ duration(printer.remainingSeconds) }}<span class="lv-left-unit"> left</span></span>
+            </div>
+            <div
+              v-if="completion"
+              class="lv-completion"
               title="Expected completion"
-            >Done ~{{ eta(now, printer.remainingSeconds) }}</span>
-          </div>
-          <div v-if="standardCard && completion" class="lv-completion">
-            <span><v-icon size="20" aria-hidden="true">flag</v-icon> Done ~{{ completion.day }}</span>
-            <strong>{{ completion.time }}</strong>
+            ><v-icon size="15" aria-hidden="true">flag</v-icon><span class="lv-word">Done ~</span><strong>{{ completion.day }} {{ completion.time }}</strong></div>
           </div>
           <div
             class="lv-bar"
@@ -308,22 +317,91 @@
           >
             <span :style="{ width: `${Math.min(100, Math.max(0, printer.progress ?? 0))}%` }" />
           </div>
-          <div
-            v-if="density !== 'compact' || wall"
-            class="lv-meta"
-          >
-            <span v-if="printer.layer !== null && printer.totalLayers"><v-icon v-if="standardCard" size="19" aria-hidden="true">layers</v-icon> {{ standardCard ? `L${printer.layer} / ${printer.totalLayers}` : `Layer ${printer.layer}/${printer.totalLayers}` }}</span>
-            <span v-if="standardCard ? printer.elapsedSeconds != null : printer.elapsedSeconds"><v-icon v-if="standardCard" size="19" aria-hidden="true">timer</v-icon> {{ duration(printer.elapsedSeconds ?? 0) }} elapsed</span>
-            <span v-if="printer.stateText && printer.state !== 'paused'">{{ printer.stateText }}</span>
-          </div>
         </template>
         <div
           v-else
           class="lv-idle"
         >{{ idleText }}</div>
+
+        <!-- Layer, elapsed time and temperatures share one row; the narrowest cards fold it away -->
+        <div
+          v-if="showMeta || showTemps"
+          class="lv-stats"
+          :class="{ 'is-open': detailsOpen }"
+        >
+          <div
+            v-if="showMeta"
+            class="lv-meta"
+          >
+            <span
+              v-if="printer.layer !== null && printer.totalLayers"
+              :title="`Layer ${printer.layer} of ${printer.totalLayers}`"
+            ><v-icon size="13" aria-hidden="true">layers</v-icon>{{ printer.layer }}/{{ printer.totalLayers }}</span>
+            <span
+              v-if="printer.elapsedSeconds != null"
+              title="Time elapsed"
+            ><v-icon size="13" aria-hidden="true">timer</v-icon>{{ duration(printer.elapsedSeconds) }}<span class="lv-word">&nbsp;elapsed</span></span>
+            <span
+              v-if="printer.stateText && printer.state !== 'paused'"
+              class="lv-state-text"
+            >{{ printer.stateText }}</span>
+          </div>
+          <div
+            v-if="showTemps"
+            class="lv-temps"
+          >
+            <template v-if="density === 'detailed'">
+              <span
+                v-for="t in printer.temperatures"
+                :key="t.name"
+                :class="{ 'is-heating': isHeating(t) }"
+              >{{ tempText(t) }}</span>
+            </template>
+            <v-tooltip
+              v-else
+              location="top"
+              :disabled="!temps.rest.length"
+            >
+              <template #activator="{ props: tip }">
+                <span
+                  v-bind="tip"
+                  class="lv-temps-main"
+                  :tabindex="temps.rest.length ? 0 : -1"
+                >
+                  <span
+                    v-if="temps.nozzle"
+                    :class="{ 'is-heating': isHeating(temps.nozzle) }"
+                    :title="`${temps.nozzle.name} temperature`"
+                  ><v-icon
+                    size="13"
+                    aria-hidden="true"
+                  >thermostat</v-icon>{{ temps.nozzle.current ?? '–' }}°<span
+                    v-if="temps.nozzle.target"
+                    class="lv-target"
+                  >/{{ temps.nozzle.target }}°</span></span>
+                  <span
+                    v-if="temps.bed"
+                    :class="{ 'is-heating': isHeating(temps.bed) }"
+                    title="Bed temperature"
+                  ><v-icon
+                    size="13"
+                    aria-hidden="true"
+                  >texture</v-icon>{{ temps.bed.current ?? '–' }}°<span
+                    v-if="temps.bed.target"
+                    class="lv-target"
+                  >/{{ temps.bed.target }}°</span></span>
+                </span>
+              </template>
+              <div
+                v-for="t in printer.temperatures"
+                :key="t.name"
+              >{{ tempText(t) }}</div>
+            </v-tooltip>
+          </div>
+        </div>
       </section>
 
-      <!-- Filament (left) + temperatures (right) -->
+      <!-- Loaded filament, always in one row where it fits -->
       <div class="lv-strip">
         <LiveFilamentSlots
           class="lv-filaments"
@@ -331,58 +409,15 @@
           :single-colour="printer.singleColour"
           :detailed="density === 'detailed'"
         />
-        <div
-          v-if="printer.online && printer.temperatures.length"
-          class="lv-temps"
-        >
-          <template v-if="density === 'detailed'">
-            <span
-              v-for="t in printer.temperatures"
-              :key="t.name"
-              :class="{ 'is-heating': isHeating(t) }"
-            >{{ tempText(t) }}</span>
-          </template>
-          <v-tooltip
-            v-else
-            location="top"
-            :disabled="!temps.rest.length"
-          >
-            <template #activator="{ props: tip }">
-              <span
-                v-bind="tip"
-                class="lv-temps-main"
-                :tabindex="temps.rest.length ? 0 : -1"
-              >
-                <span
-                  v-if="temps.nozzle"
-                  :class="{ 'is-heating': isHeating(temps.nozzle) }"
-                  :title="`${temps.nozzle.name} temperature`"
-                ><v-icon
-                  size="13"
-                  aria-hidden="true"
-                >thermostat</v-icon>{{ temps.nozzle.current ?? '–' }}°<span
-                  v-if="temps.nozzle.target"
-                  class="lv-target"
-                >/{{ temps.nozzle.target }}°</span></span>
-                <span
-                  v-if="temps.bed"
-                  :class="{ 'is-heating': isHeating(temps.bed) }"
-                  title="Bed temperature"
-                ><v-icon
-                  size="13"
-                  aria-hidden="true"
-                >texture</v-icon>{{ temps.bed.current ?? '–' }}°<span
-                  v-if="temps.bed.target"
-                  class="lv-target"
-                >/{{ temps.bed.target }}°</span></span>
-              </span>
-            </template>
-            <div
-              v-for="t in printer.temperatures"
-              :key="t.name"
-            >{{ tempText(t) }}</div>
-          </v-tooltip>
-        </div>
+        <button
+          v-if="showMeta || showTemps"
+          type="button"
+          class="lv-details-toggle"
+          :aria-expanded="detailsOpen"
+          :aria-label="`${detailsOpen ? 'Hide' : 'Show'} layer and temperature details for ${printer.name}`"
+          title="Layer, elapsed time and temperatures"
+          @click="detailsOpen = !detailsOpen"
+        ><v-icon size="18" aria-hidden="true">{{ detailsOpen ? 'expand_less' : 'expand_more' }}</v-icon></button>
       </div>
     </div>
 
@@ -450,6 +485,7 @@
         v-if="layout !== 'focus' && density !== 'compact'"
         size="small"
         variant="text"
+        class="lv-focus-btn"
         icon="center_focus_strong"
         :aria-label="`Focus on ${printer.name}`"
         title="Focus on this printer"
@@ -473,7 +509,6 @@ import {
   clockTime,
   displayStatus,
   duration,
-  eta,
   isHeating,
   pauseError,
   shortUnit,
@@ -579,7 +614,7 @@ const layout = computed(() => props.layout ?? 'grid')
 const standardCard = computed(() => props.density === 'standard' && layout.value === 'grid' && !props.wall)
 const completion = computed(() => {
   const { remainingSeconds, state } = props.printer
-  if (remainingSeconds === null || state !== 'printing') return null
+  if (!hasJob.value || remainingSeconds === null || state !== 'printing') return null
   const done = props.now + remainingSeconds * 1000
   return {
     day: new Date(done).toLocaleDateString([], { weekday: 'short' }),
@@ -595,6 +630,8 @@ const shipDate = computed(() => {
     : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 })
 const status = computed(() => displayStatus(props.printer))
+/** Only opens anything on the narrowest cards; wider ones always show the stats */
+const detailsOpen = ref(false)
 const initializing = computed(
   () => props.printer.layer === 0 && (status.value === 'printing' || status.value === 'heating')
 )
@@ -631,6 +668,18 @@ const orderTitle = computed(() => {
 
 const hasJob = computed(() => props.printer.online && (props.printer.state === 'printing' || props.printer.state === 'paused'))
 const canPauseResume = computed(() => hasJob.value && props.printer.enabled)
+const showMeta = computed(() => hasJob.value && (props.density !== 'compact' || !!props.wall))
+/** A cold, finished or idle printer's temperatures tell nothing; a hot or faulted one still shows them */
+const showTemps = computed(() => {
+  const { online, temperatures } = props.printer
+  if (!online || !temperatures.length) return false
+  return (
+    hasJob.value ||
+    props.density === 'detailed' ||
+    status.value === 'error' ||
+    temperatures.some((t) => (t.target ?? 0) > 0)
+  )
+})
 const hasCamera = computed(() => !!props.cameraSrc && !props.cameraFailed)
 const finishingSoon = computed(
   () => props.printer.state === 'printing' && props.printer.remainingSeconds !== null && props.printer.remainingSeconds <= 15 * 60
@@ -692,6 +741,11 @@ const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
   border-radius: 10px;
   overflow: hidden;
   scroll-margin: 80px;
+}
+
+/* Grid cards lay themselves out from their own width, whatever the screen or column count */
+.lv-card.layout-grid {
+  container: lvcard / inline-size;
 }
 
 /* Thin status accent along the top edge */
@@ -768,9 +822,9 @@ const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
 .lv-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 6px 7px 12px;
-  min-height: 44px;
+  gap: 6px;
+  padding: 7px 4px 5px 10px;
+  min-height: 38px;
 }
 
 .lv-conn {
@@ -806,7 +860,12 @@ const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
   text-overflow: ellipsis;
 }
 
+/* The type gives way first, so it can never run into the name or the status */
 .lv-type {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.7rem;
   color: var(--lv-text-3);
   white-space: nowrap;
@@ -1015,28 +1074,55 @@ a.lv-order:hover {
 
 /* Print info */
 .lv-info {
-  padding: 10px 12px 8px;
+  padding: 6px 10px 2px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .lv-customer {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  font-size: 0.8rem;
+  align-items: center;
+  gap: 2px 6px;
+  font-size: 0.78rem;
   color: var(--lv-text-2);
 }
 
-.lv-part {
-  font-weight: 600;
+.lv-customer-name {
+  order: -1;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 1.05rem;
+  font-weight: 700;
   color: var(--lv-text);
 }
 
-.lv-customer-name {
-  color: var(--lv-text);
+.lv-part,
+.lv-shipby {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.lv-part {
+  color: var(--lv-violet, #a5a2ff);
+}
+
+/* Sits at the far end of the order line when there is room, else wraps under it */
+.lv-shipby {
+  margin-left: auto;
+  color: var(--lv-amber);
 }
 
 .lv-unit {
@@ -1050,20 +1136,16 @@ a.lv-unit {
   text-underline-offset: 2px;
 }
 
-.lv-shipby {
-  white-space: nowrap;
-}
-
 .lv-file {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .lv-file-thumb {
-  width: 28px;
-  height: 28px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   border-radius: 4px;
   background: var(--lv-surface-2);
@@ -1071,31 +1153,40 @@ a.lv-unit {
 }
 
 .lv-file-name {
-  font-size: 0.8rem;
+  min-width: 0;
+  font-size: 0.75rem;
   color: var(--lv-text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.lv-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
 .lv-figures {
   display: flex;
   align-items: baseline;
-  gap: 14px;
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 .lv-pct {
   font-size: 1.7rem;
-  font-weight: 700;
-  line-height: 1;
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 .lv-left {
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
 .lv-left.is-soon {
@@ -1103,78 +1194,114 @@ a.lv-unit {
 }
 
 .lv-left-unit {
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--lv-text-2);
 }
 
-.lv-eta {
-  margin-left: auto;
+.lv-completion {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 0.78rem;
   color: var(--lv-text-2);
   white-space: nowrap;
 }
 
+.lv-completion strong {
+  color: var(--lv-text);
+  font-size: 0.85rem;
+}
+
 .lv-bar {
-  height: 5px;
-  border-radius: 3px;
+  height: 6px;
+  border-radius: 999px;
   background: var(--lv-surface-3);
   overflow: hidden;
-  margin: 4px 0 2px;
+  margin: 1px 0;
 }
 
 .lv-bar > span {
   display: block;
   height: 100%;
   background: var(--lv-tone);
-  border-radius: 3px;
+  border-radius: inherit;
   transition: width 0.6s ease;
+}
+
+.lv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1px 10px;
+  font-size: 0.73rem;
+  color: var(--lv-text-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .lv-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
-  font-size: 0.75rem;
-  color: var(--lv-text-2);
-  font-variant-numeric: tabular-nums;
+  gap: 1px 8px;
+}
+
+.lv-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.lv-meta .v-icon {
+  opacity: 0.7;
 }
 
 .lv-idle {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: var(--lv-text-2);
-  padding: 4px 0 2px;
 }
 
-/* Filament + temps */
+/* Filament */
 .lv-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 12px 8px;
+  gap: 6px;
+  padding: 3px 10px 4px;
+}
+
+.lv-details-toggle {
+  display: none;
+  flex: none;
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--lv-text-2);
+  cursor: pointer;
+}
+
+.lv-details-toggle:focus-visible {
+  outline: 2px solid var(--lv-blue);
 }
 
 .lv-temps {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 2px 10px;
-  font-size: 0.75rem;
-  color: var(--lv-text-2);
-  font-variant-numeric: tabular-nums;
+  gap: 1px 8px;
   margin-left: auto;
-  text-align: right;
 }
 
 .lv-temps-main {
   display: inline-flex;
-  gap: 10px;
+  gap: 8px;
   white-space: nowrap;
 }
 
 .lv-temps-main .v-icon {
-  margin-right: 2px;
+  margin-right: 1px;
   opacity: 0.7;
 }
 
@@ -1191,9 +1318,7 @@ a.lv-unit {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px;
-  margin-top: auto;
-  border-top: 1px solid var(--lv-border);
+  padding: 2px 6px 5px;
 }
 
 .lv-stop:not(:disabled) {
@@ -1207,20 +1332,12 @@ a.lv-unit {
   padding-bottom: 5px;
 }
 
-.density-compact .lv-info {
-  padding: 6px 10px 4px;
-}
-
 .density-compact .lv-pct {
   font-size: 1.35rem;
 }
 
 .density-compact .lv-left {
   font-size: 1.05rem;
-}
-
-.density-compact .lv-strip {
-  padding: 4px 10px 6px;
 }
 
 .density-compact .lv-band {
@@ -1258,7 +1375,7 @@ a.lv-unit {
   font-size: 1.8rem;
 }
 
-.is-wall .lv-eta {
+.is-wall .lv-completion strong {
   font-size: 0.95rem;
 }
 
@@ -1305,14 +1422,16 @@ a.lv-unit {
 
 .layout-focus .lv-strip {
   grid-area: strip;
-  flex-direction: column;
-  align-items: flex-start;
   padding: 8px 16px;
+}
+
+.layout-focus .lv-stats {
+  justify-content: flex-start;
+  font-size: 0.85rem;
 }
 
 .layout-focus .lv-temps {
   margin-left: 0;
-  justify-content: flex-start;
 }
 
 .layout-focus :deep(.lv-next) {
@@ -1359,8 +1478,7 @@ a.lv-unit {
 }
 
 .is-standard {
-  container-type: inline-size;
-  border-radius: 20px;
+  border-radius: 12px;
   border-color: var(--lv-border-strong);
 }
 
@@ -1368,11 +1486,9 @@ a.lv-unit {
   display: none;
 }
 
+/* The camera runs edge to edge: every pixel of card width goes to the picture */
 .is-standard .lv-media {
-  margin: 0 12px;
-  border: 1px solid var(--lv-border-strong);
-  border-radius: 14px;
-  overflow: hidden;
+  border-block: 1px solid var(--lv-border);
   background: var(--lv-surface-2);
 }
 
@@ -1381,88 +1497,168 @@ a.lv-unit {
   opacity: 1;
 }
 
-.is-standard .lv-name,
-.is-standard .lv-customer-name {
-  font-size: 1.25rem;
+.is-standard .lv-name {
+  font-size: 1.1rem;
   font-weight: 750;
-}
-
-.is-standard .lv-customer {
-  align-items: center;
-  gap: 8px;
-}
-
-.is-standard .lv-customer-name {
-  order: -1;
-  overflow-wrap: anywhere;
-}
-
-.is-standard .lv-part,
-.is-standard .lv-shipby {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-}
-
-.is-standard .lv-part {
-  color: var(--lv-violet, #a5a2ff);
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.is-standard .lv-shipby {
-  color: var(--lv-amber);
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.is-standard .lv-figures {
-  align-items: center;
-  gap: clamp(8px, 2cqi, 24px);
 }
 
 .is-standard .lv-pct,
 .is-standard .lv-left {
-  font-size: clamp(1.25rem, 6cqi, 4.5rem);
+  font-size: clamp(1.45rem, 8cqi, 2.4rem);
   font-weight: 800;
-  white-space: nowrap;
 }
 
 .is-standard .lv-left {
   border-inline-start: 1px solid var(--lv-border-strong);
-  padding-inline-start: clamp(8px, 2cqi, 24px);
+  padding-inline-start: 8px;
 }
 
 .is-standard .lv-left-unit {
-  font-size: 0.42em;
+  font-size: max(0.7rem, 0.42em);
   font-weight: 650;
 }
 
-.is-standard .lv-bar {
-  height: 12px;
-  border-radius: 999px;
+/* Compact: under 360px */
+@container lvcard (max-width: 359.98px) {
+  .lv-head {
+    gap: 5px;
+    padding: 5px 2px 4px 8px;
+    min-height: 34px;
+  }
+
+  /* A long name takes a second line instead of shrinking to a few letters */
+  .lv-head .lv-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.92rem;
+    line-height: 1.15;
+  }
+
+  .lv-type,
+  .lv-logs-btn,
+  .lv-focus-btn,
+  .lv-state-text,
+  .lv-part .v-icon,
+  .lv-meta .lv-word,
+  .lv-shipby .lv-word {
+    display: none;
+  }
+
+  .lv-flag {
+    margin: 0 6px 5px;
+    padding: 2px 6px;
+  }
+
+  .lv-info {
+    padding: 5px 8px 1px;
+    gap: 2px;
+  }
+
+  .lv-customer {
+    gap: 2px 5px;
+    font-size: 0.73rem;
+  }
+
+  .lv-customer .lv-customer-name {
+    font-size: 0.98rem;
+  }
+
+  .lv-strip {
+    padding: 2px 8px 3px;
+  }
+
+  .lv-controls {
+    gap: 2px;
+    padding: 1px 4px 4px;
+  }
+
+  .lv-controls .v-btn {
+    padding-inline: 8px;
+    min-width: 0;
+  }
+
+  .lv-band {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  .lv-band-icon {
+    font-size: 22px;
+  }
+
+  .lv-band-message {
+    font-size: 0.9rem;
+  }
 }
 
-.is-standard .lv-bar > span {
-  border-radius: inherit;
+/* Ultra-compact: under 280px, down to the 240px minimum */
+@container lvcard (max-width: 279.98px) {
+  .lv-head {
+    gap: 4px;
+    padding-left: 6px;
+  }
+
+  /* Status shows as its icon and colour; the word stays for screen readers and the tooltip */
+  .lv-head :deep(.lv-badge) {
+    padding: 0 4px;
+  }
+
+  .lv-head :deep(.lv-badge > span:last-child) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .lv-info {
+    padding-inline: 6px;
+  }
+
+  .lv-completion .lv-word,
+  .lv-file-thumb {
+    display: none;
+  }
+
+  .is-standard .lv-left {
+    padding-inline-start: 6px;
+  }
+
+  .lv-strip {
+    padding-inline: 6px;
+    gap: 2px;
+  }
+
+  .lv-details-toggle {
+    display: inline-flex;
+  }
+
+  .lv-stats:not(.is-open) {
+    display: none;
+  }
+
+  .lv-controls {
+    padding-inline: 2px;
+  }
+
+  .lv-controls .v-btn {
+    padding-inline: 5px;
+  }
+
+  .lv-controls :deep(.v-btn__prepend) {
+    margin-inline: 0 3px;
+  }
+
+  .lv-controls :deep(.v-btn__append) {
+    margin-inline: 3px 0;
+  }
 }
 
-.lv-completion {
-  display: grid;
-  gap: 3px;
-  color: var(--lv-text-2);
-  font-size: 0.9rem;
-}
-
-.lv-completion strong {
-  color: var(--lv-text);
-  font-size: clamp(1.2rem, 3cqi, 2.25rem);
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-@container (min-width: 740px) {
+/* One wide card per row: picture left, the details beside it */
+@container lvcard (min-width: 740px) {
   .is-standard .lv-card-body {
     display: grid;
     grid-template-columns: minmax(120px, 16%) auto minmax(0, 1fr) minmax(170px, 21%);
@@ -1480,7 +1676,9 @@ a.lv-unit {
   }
 
   .is-standard .lv-info,
-  .is-standard .lv-strip {
+  .is-standard .lv-strip,
+  .is-standard .lv-headline,
+  .is-standard .lv-stats {
     display: contents;
   }
 
@@ -1488,7 +1686,9 @@ a.lv-unit {
     grid-area: media;
     align-self: stretch;
     aspect-ratio: auto;
-    margin: 0;
+    border: 1px solid var(--lv-border-strong);
+    border-radius: 14px;
+    overflow: hidden;
   }
 
   .is-standard .lv-head { grid-area: head; padding: 0; min-height: 30px; }
@@ -1496,30 +1696,46 @@ a.lv-unit {
   .is-standard .lv-customer { grid-area: order; }
   .is-standard .lv-figures,
   .is-standard .lv-idle { grid-area: figures; }
-  .is-standard .lv-bar { grid-area: bar; }
+  .is-standard .lv-bar { grid-area: bar; height: 12px; }
   .is-standard .lv-filaments { grid-area: filaments; }
   .is-standard .lv-file { grid-area: file; }
   .is-standard .lv-completion { grid-area: completion; }
   .is-standard .lv-meta { grid-area: meta; }
   .is-standard .lv-temps { grid-area: temps; }
 
+  .is-standard .lv-shipby {
+    margin-left: 0;
+  }
+
+  .is-standard .lv-pct,
+  .is-standard .lv-left {
+    font-size: clamp(1.25rem, 6cqi, 4.5rem);
+  }
+
+  .is-standard .lv-left {
+    padding-inline-start: clamp(8px, 2cqi, 24px);
+  }
+
+  .is-standard .lv-completion strong {
+    font-size: clamp(1.2rem, 2.2cqi, 1.8rem);
+  }
+
   .is-standard :is(.lv-completion, .lv-meta, .lv-temps) {
     align-self: stretch;
     border-inline-start: 1px solid var(--lv-border-strong);
     padding: 6px 0 6px 12px;
     margin: 0;
+    font-size: 0.85rem;
+    color: var(--lv-text-2);
   }
 
   .is-standard .lv-meta {
     display: grid;
     align-content: center;
     gap: 6px;
-    border-block-start: 1px solid var(--lv-border);
   }
 
   .is-standard .lv-temps {
-    border-block-start: 1px solid var(--lv-border);
-    justify-content: flex-start;
     align-items: center;
   }
 

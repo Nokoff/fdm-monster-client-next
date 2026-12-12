@@ -130,4 +130,34 @@ function slotTitle(f: LiveFilamentSlot) {
 .lv-slot-label {
   font-weight: 600;
 }
+
+/* Narrow cards: tighter chips so the toolheads stay on one row */
+@container lvcard (max-width: 359.98px) {
+  .lv-slots {
+    gap: 3px;
+  }
+
+  .lv-slot {
+    gap: 3px;
+    height: 20px;
+    padding: 0 4px 0 3px;
+    font-size: 0.68rem;
+  }
+
+  .lv-swatch {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+@container lvcard (max-width: 279.98px) {
+  .lv-slots {
+    gap: 2px;
+  }
+
+  .lv-slot {
+    gap: 2px;
+    padding: 0 2px;
+  }
+}
 </style>

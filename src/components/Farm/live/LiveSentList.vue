@@ -105,8 +105,7 @@ function onDragStart(e: DragEvent, ref: string) {
 
 <style scoped>
 .lv-sent {
-  padding: 8px 12px;
-  border-top: 1px solid var(--lv-border);
+  padding: 5px 10px;
   background: color-mix(in srgb, var(--lv-blue) 7%, transparent);
 }
 
@@ -187,6 +186,16 @@ function onDragStart(e: DragEvent, ref: string) {
 }
 
 .lv-sent.is-compact {
-  padding: 6px 10px;
+  padding-block: 4px;
+}
+
+@container lvcard (max-width: 279.98px) {
+  .lv-sent {
+    padding-inline: 6px;
+  }
+
+  .lv-sent-img {
+    display: none;
+  }
 }
 </style>
