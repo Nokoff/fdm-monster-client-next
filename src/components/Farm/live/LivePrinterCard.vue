@@ -145,7 +145,7 @@
       <!-- Camera or model preview with status overlays -->
       <div class="lv-media">
         <img
-          v-if="cameraSrc && !cameraFailed && !(standardCard && thumbnail)"
+          v-if="cameraSrc && !cameraFailed"
           :src="cameraSrc"
           :alt="`${printer.name} camera`"
           class="lv-media-img"
@@ -263,7 +263,7 @@
           class="lv-file"
         >
           <img
-            v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact' && !standardCard"
+            v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact'"
             :src="thumbnail"
             alt=""
             class="lv-file-thumb is-zoomable"
@@ -636,11 +636,8 @@ const finishingSoon = computed(
   () => props.printer.state === 'printing' && props.printer.remainingSeconds !== null && props.printer.remainingSeconds <= 15 * 60
 )
 
-const camera = computed<{ state: 'live' | 'preview' | 'down' | 'none'; label: string; title: string }>(() => {
+const camera = computed<{ state: 'live' | 'down' | 'none'; label: string; title: string }>(() => {
   if (!props.printer.online) return { state: 'down', label: 'Offline', title: 'Printer offline: no camera feed' }
-  if (standardCard.value && props.thumbnail && !props.cameraFailed) {
-    return { state: 'preview', label: 'Preview', title: 'Model preview' }
-  }
   if (props.cameraSrc && !props.cameraFailed) return { state: 'live', label: 'Camera', title: 'Camera feed connected' }
   if (props.cameraFailed) return { state: 'down', label: 'Camera lost', title: 'The camera feed stopped responding' }
   if (props.printer.camera) return { state: 'none', label: 'Connecting', title: 'Waiting for the camera feed' }
