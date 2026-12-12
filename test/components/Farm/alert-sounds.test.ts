@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { AUTO_RESUME_HOLD_MS, createAlertWatcher, lowUseAlert, soundCategory } from '@/components/Farm/live/alert-sounds'
+import { alertsFor, type LiveAlert } from '@/components/Farm/live/live-model'
+import type { LivePrinter } from '@/backend/farm.service'
+
+const printer = (over: Partial<LivePrinter>) =>
+  ({ printerId: 1, name: 'Printer 1', enabled: true, online: true, state: 'printing', ...over }) as LivePrinter
+
+const categories = (over: Partial<LivePrinter>) => alertsFor(printer(over)).map(soundCategory)
+
+const paused = alertsFor(printer({ state: 'paused' }))
+const failed = alertsFor(printer({ printerId: 2, state: 'error' }))
+
+describe('soundCategory', () => {
+  it('sorts each kind of alert into its sound', () => {
+    expect(categories({ state: 'error' })).toEqual(['failed'])
+    expect(categories({ state: 'paused', stateMessage: 'Runout', printerState: 'error' })).toEqual(['failed'])
+    expect(categories({ state: 'paused', stateMessage: 'Load filament' })).toEqual(['paused'])
+    expect(categories({ state: 'paused' })).toEqual(['paused'])
+    expect(categories({ online: false })).toEqual(['offline'])
+    expect(categories({ state: 'complete', fileName: 'a.gcode' })).toEqual(['finished'])
+    expect(soundCategory(lowUseAlert(20, 50))).toBe('lowUse')
+    expect(soundCategory({ id: 'server', kind: 'hardware' } as LiveAlert)).toBe('offline')
+  })
+})
+
+describe('createAlertWatcher', () => {
+  it('stays quiet about what is there on opening, then sounds each new alert once, most urgent first', () => {
+    const update = createAlertWatcher()
+    expect(update(paused, {}, 0)).toEqual([])
+    const all = [...paused, ...failed, lowUseAlert(20, 50)]
+    expect(update(all, {}, 5000)).toEqual(['failed', 'lowUse'])
+    expect(update(all, {}, 10_000)).toEqual([])
+  })
+
+  it('does not sound an acknowledged alert', () => {
+    const update = createAlertWatcher()
+    update([], {}, 0)
+    expect(update(paused, { [paused[0].id]: 1 }, 5000)).toEqual([])
+  })
+
+  it('holds a pause back where auto-resume may clear it', () => {
+    const update = createAlertWatcher()
+    update([], {}, 0)
+    expect(update(paused, {}, 5000, () => true)).toEqual([])
+    // Resumed, then paused again later: the hold starts over
+    expect(update([], {}, 20_000, () => true)).toEqual([])
+    expect(update(paused, {}, 25_000 + AUTO_RESUME_HOLD_MS, () => true)).toEqual([])
+    expect(update(paused, {}, 25_000 + 2 * AUTO_RESUME_HOLD_MS, () => true)).toEqual(['paused'])
+  })
+
+  it('treats a brief flicker as the same alert', () => {
+    const update = createAlertWatcher()
+    update([], {}, 0)
+    expect(update(failed, {}, 5000)).toEqual(['failed'])
+    update([], {}, 10_000)
+    expect(update(failed, {}, 15_000)).toEqual([])
+    update([], {}, 100_000)
+    expect(update(failed, {}, 105_000)).toEqual(['failed'])
+  })
+})

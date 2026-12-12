@@ -38,6 +38,7 @@ it('shows model previews without downloaded print files, including beyond the fi
   const wrapper = shallowMount(LiveView, {
     global: {
       plugins: [createPinia(), createVuetify()],
+      mocks: { $router: { resolve: (path: string) => ({ href: path }) } },
       stubs: {
         LiveReadyQueue: false,
         VBtn: { template: '<button><slot /></button>' }

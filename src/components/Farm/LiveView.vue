@@ -20,6 +20,13 @@
 
       <v-spacer />
 
+      <LiveSoundMenu
+        :prefs="soundPrefs"
+        :blocked="soundBlocked"
+        :attach="isFullscreen ? rootRef : undefined"
+        @test="testSound"
+      />
+
       <template v-if="!wall">
         <div
           class="lv-plr"
@@ -696,6 +703,14 @@ import LiveOverviewStrip from './live/LiveOverviewStrip.vue'
 import LiveAlertPanel from './live/LiveAlertPanel.vue'
 import LivePrinterCard from './live/LivePrinterCard.vue'
 import LiveReadyQueue from './live/LiveReadyQueue.vue'
+import LiveSoundMenu from './live/LiveSoundMenu.vue'
+import {
+  createAlertWatcher,
+  lowUseAlert,
+  useAlertPlayer,
+  useSoundPrefs,
+  type SoundCategory
+} from './live/alert-sounds'
 import {
   alertsFor,
   cleanFileName,
@@ -1013,6 +1028,7 @@ async function poll() {
       console.warn('[LiveView] poll failed', e)
       // The HTTP client hides timeouts behind a generic message, so tell them apart by how long it took
       pollError.value = Date.now() - startedAt >= POLL_TIMEOUT_MS - 500 ? 'Server too slow to answer' : 'Server not reachable'
+      soundNewAlerts()
       return
     } finally {
       loaded.value = true
@@ -1027,6 +1043,7 @@ async function poll() {
         void updateThumbnail(p)
       }
       trackAlerts()
+      soundNewAlerts()
       void loadNextPrints()
       void loadReadyQueue()
       void loadPowerLoss()
@@ -1252,6 +1269,7 @@ const alertsByPrinter = computed(() => new Map(printers.value.map((p) => [p.prin
 
 const allAlerts = computed<LiveAlert[]>(() => {
   const list = [...alertsByPrinter.value.values()].flat()
+  if (lowUseShown.value !== null) list.unshift(lowUseAlert(lowUseShown.value, soundPrefs.lowUseBelow))
   if (pollError.value) {
     list.unshift({
       id: 'server',
@@ -1274,11 +1292,60 @@ const allAlerts = computed<LiveAlert[]>(() => {
 const firstSeen = reactive<Record<string, number>>({})
 
 function trackAlerts() {
+  trackUtilisation()
   const ids = new Set(allAlerts.value.map((a) => a.id))
   for (const id of ids) if (!firstSeen[id]) firstSeen[id] = Date.now()
   for (const id of Object.keys(firstSeen)) if (!ids.has(id) && id !== 'server') delete firstSeen[id]
   // Resolved alerts lose their acknowledgement, so the same issue coming back shows again
   prune(ids)
+}
+
+// ---- Low utilisation: too few printers printing for a while, with work waiting -----------------------------
+
+/** The utilisation to report, once it has been low for long enough; otherwise null */
+const lowUseShown = ref<number | null>(null)
+let lowUseSince: number | null = null
+
+function trackUtilisation() {
+  const enabled = printers.value.filter((p) => p.enabled)
+  const printing = enabled.filter((p) => ['printing', 'heating'].includes(displayStatus(p))).length
+  const utilisation = enabled.length ? Math.round((printing / enabled.length) * 100) : 100
+  if (utilisation >= soundPrefs.lowUseBelow || !hasWaitingWork.value) {
+    lowUseSince = null
+    lowUseShown.value = null
+    return
+  }
+  lowUseSince ??= Date.now()
+  lowUseShown.value = Date.now() - lowUseSince >= soundPrefs.lowUseMinutes * 60_000 ? utilisation : null
+}
+
+// ---- Alert sounds -------------------------------------------------------------------------------------------
+
+const soundPrefs = useSoundPrefs()
+const { blocked: soundBlocked, unlock: unlockSound, play, close: closeSound } = useAlertPlayer(soundPrefs)
+const watchAlerts = createAlertWatcher()
+
+/** Whether a pause on this printer may be resumed by itself in a moment */
+function autoResumed(printerId: number) {
+  return [tangle.value, feeder.value].some(
+    (s) => s.enabled && s.printers.some((p) => p.printerId === printerId && p.extruders.length)
+  )
+}
+
+function soundNewAlerts() {
+  // Kept up to date while sound is off too, so switching it on does not replay old alerts
+  const due = watchAlerts(allAlerts.value, acks, Date.now(), autoResumed)
+  if (soundPrefs.enabled) play(due.filter((c) => soundPrefs.categories[c]))
+}
+
+async function testSound(category: SoundCategory) {
+  await unlockSound()
+  play([category])
+}
+
+/** Browsers only allow sound after someone has touched the page */
+function onUserGesture() {
+  if (soundPrefs.enabled) void unlockSound()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1698,6 +1765,9 @@ async function confirmStop() {
 onMounted(async () => {
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('visibilitychange', onVisibilityChange)
+  document.addEventListener('pointerdown', onUserGesture)
+  document.addEventListener('keydown', onUserGesture)
+  if (soundPrefs.enabled) void unlockSound()
   await poll()
   pollTimer = setInterval(poll, 5000)
   clockTimer = setInterval(() => (now.value = Date.now()), 15000)
@@ -1711,6 +1781,9 @@ onUnmounted(() => {
   clearInterval(tickTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  document.removeEventListener('pointerdown', onUserGesture)
+  document.removeEventListener('keydown', onUserGesture)
+  closeSound()
   Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
   unitImageRequests.clear()
   Object.values(unitImages).forEach((u) => URL.revokeObjectURL(u))

@@ -58,6 +58,7 @@ declare module 'vue' {
     LivePrinterCard: typeof import('./components/Farm/live/LivePrinterCard.vue')['default']
     LiveReadyQueue: typeof import('./components/Farm/live/LiveReadyQueue.vue')['default']
     LiveSentList: typeof import('./components/Farm/live/LiveSentList.vue')['default']
+    LiveSoundMenu: typeof import('./components/Farm/live/LiveSoundMenu.vue')['default']
     LiveStatusBadge: typeof import('./components/Farm/live/LiveStatusBadge.vue')['default']
     LiveView: typeof import('./components/Farm/LiveView.vue')['default']
     LoginForm: typeof import('./components/Login/LoginForm.vue')['default']
