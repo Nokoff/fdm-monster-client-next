@@ -10,6 +10,7 @@ export const RouteNames = {
   Farm: 'Farm',
   Orders: 'Orders',
   Live: 'Live',
+  Stream: 'Stream',
   WebOrders: 'WebOrders',
   Files: 'Files',
   About: 'About',

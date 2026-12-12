@@ -109,6 +109,8 @@ declare module 'vue' {
     SettingsView: typeof import('./components/Settings/SettingsView.vue')['default']
     SlicerSettings: typeof import('./components/Settings/SlicerSettings.vue')['default']
     SoftwareUpgradeSettings: typeof import('./components/Settings/SoftwareUpgradeSettings.vue')['default']
+    StreamInfo: typeof import('./components/Farm/stream/StreamInfo.vue')['default']
+    StreamView: typeof import('./components/Farm/StreamView.vue')['default']
     SyncPrinterNameAction: typeof import('./components/Generic/Actions/SyncPrinterNameAction.vue')['default']
     TooltipButton: typeof import('./components/Generic/Vuetify/TooltipButton.vue')['default']
     TopBar: typeof import('./components/TopBar.vue')['default']

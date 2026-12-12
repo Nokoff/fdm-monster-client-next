@@ -6,6 +6,7 @@
 
     <NavigationBar
       v-if="
+        !route.meta.chromeless &&
         !appLoaderStore.loading &&
         authStore.wizardState?.wizardCompleted &&
         ((authStore.hasAuthToken && !authStore.isLoginExpired) ||
@@ -14,6 +15,7 @@
     />
     <TopBar
       v-if="
+        !route.meta.chromeless &&
         !appLoaderStore.loading &&
         authStore.wizardState?.wizardCompleted &&
         ((authStore.hasAuthToken && !authStore.isLoginExpired) ||
@@ -51,10 +53,13 @@ import { uploadProgressTest } from './utils/test.util'
 import { useAuthStore } from './store/auth.store'
 import { useOverlayStore } from './store/overlay.store'
 import AppLoader from './AppLoader.vue'
+import { useRoute } from 'vue-router'
 
 const uploadsStore = useUploadsStore()
 const authStore = useAuthStore()
 const appLoaderStore = useOverlayStore()
+// Pages such as Stream fill the window on their own
+const route = useRoute()
 
 const queuedUploads = uploadsStore.queuedUploads
 

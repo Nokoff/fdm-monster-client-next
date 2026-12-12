@@ -370,6 +370,15 @@
           title="Wall screen: fullscreen, large figures, no controls"
           @click="enterWall"
         >Wall</v-btn>
+        <v-btn
+          v-if="!xs"
+          size="small"
+          variant="tonal"
+          prepend-icon="videocam"
+          :href="$router.resolve('/stream').href"
+          target="_blank"
+          title="Stream view: a screen for viewers at home, to capture in OBS and stream to YouTube"
+        >Stream</v-btn>
       </template>
       <v-btn
         v-else

@@ -33,6 +33,7 @@ import CostingSettings from '@/components/Settings/CostingSettings.vue'
 import FarmView from '@/components/Farm/FarmView.vue'
 import OrdersView from '@/components/Farm/OrdersView.vue'
 import LiveView from '@/components/Farm/LiveView.vue'
+import StreamView from '@/components/Farm/StreamView.vue'
 import WebOrdersView from '@/components/Farm/WebOrdersView.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
 import AboutSettings from "@/components/Settings/AboutSettings.vue";
@@ -199,6 +200,13 @@ const router = createRouter({
       name: RouteNames.Live,
       meta: NeedsAuth,
       component: LiveView
+    },
+    {
+      // For viewers at home: captured by OBS and streamed to YouTube. No menu or top bar.
+      path: '/stream',
+      name: RouteNames.Stream,
+      meta: { ...NeedsAuth, chromeless: true },
+      component: StreamView
     },
     {
       path: '/orders',
