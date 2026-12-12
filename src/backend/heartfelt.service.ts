@@ -117,7 +117,7 @@ export interface HeartfeltOrder {
   id: string
   number: string
   version: number
-  status: 'paid' | 'cancelled'
+  status: 'paid' | 'cancelled' | 'completed'
   customerName: string
   paidAt: string | null
   shipBy: string | null

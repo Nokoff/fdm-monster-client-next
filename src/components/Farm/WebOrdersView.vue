@@ -139,6 +139,13 @@
               variant="tonal"
             >cancelled</v-chip>
             <v-chip
+              v-else-if="order.status === 'completed'"
+              size="small"
+              color="success"
+              variant="tonal"
+              title="Marked completed or shipped on the website"
+            >completed</v-chip>
+            <v-chip
               v-if="order.priority === 'express'"
               size="small"
               color="warning"
