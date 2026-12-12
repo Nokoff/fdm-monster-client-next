@@ -15,26 +15,31 @@
       <img
         v-if="image && !compact"
         :src="image"
-        :alt="suggestion.itemName ?? suggestion.ref"
+        :alt="name"
         class="lv-next-img is-zoomable"
         role="button"
         tabindex="0"
         title="Click to enlarge"
-        @click="openImage(image, suggestion.itemName ?? suggestion.ref)"
-        @keydown.enter="openImage(image, suggestion.itemName ?? suggestion.ref)"
+        @click="openImage(image, name)"
+        @keydown.enter="openImage(image, name)"
       />
       <div class="lv-next-body">
         <div
           class="lv-next-title"
-          :title="`${suggestion.customerName} · ${suggestion.ref}${suggestion.itemName ? ` · ${suggestion.itemName}` : ''}`"
+          :title="fullTitle"
         >
           <span class="lv-next-label">{{ label }}:</span>
           <span class="lv-next-order">#{{ suggestion.orderNumber }} {{ shortUnit(suggestion.ref) }}</span>
           <span
-            v-if="suggestion.itemName"
+            v-if="productName"
             class="lv-next-item"
-          >{{ suggestion.itemName }}</span>
+          >{{ productName }}</span>
         </div>
+        <div
+          v-if="suggestion.engraving"
+          class="lv-next-engraving"
+          :title="`Base engraving: ${suggestion.engraving}`"
+        >{{ suggestion.engraving }}</div>
         <div class="lv-next-badges">
           <LiveStatusBadge
             v-for="b in readiness"
@@ -129,6 +134,15 @@ const props = defineProps<{
 
 const emit = defineEmits<{ download: [] }>()
 
+/** The website's long product title only shows when it has no short name */
+const productName = computed(() => props.suggestion?.shortName || props.suggestion?.itemName || '')
+const name = computed(() => props.suggestion?.engraving || productName.value || props.suggestion?.ref || '')
+/** Hovering still tells the full product name */
+const fullTitle = computed(() => {
+  const s = props.suggestion
+  return s ? [s.customerName, s.ref, s.itemName].filter(Boolean).join(' · ') : ''
+})
+
 const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestion) : []))
 </script>
 
@@ -181,6 +195,18 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 
 .lv-next-item {
   margin-left: 6px;
+}
+
+/* The base engraving names the figurine: up to two lines, so it is read rather than cut off */
+.lv-next-engraving {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .lv-next-order {
@@ -237,7 +263,8 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
     gap: 6px;
   }
 
-  .lv-next-title {
+  .lv-next-title,
+  .lv-next-engraving {
     font-size: 0.78rem;
   }
 }

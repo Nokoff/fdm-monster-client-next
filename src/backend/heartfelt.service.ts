@@ -169,6 +169,10 @@ export interface NextPrintSuggestion {
   orderNumber: string
   customerName: string
   itemName: string | null
+  /** The product's short name on the website, when it has one */
+  shortName?: string | null
+  /** The text for the figurine's base, which usually names it */
+  engraving?: string | null
   shipBy: string | null
   operationsUrl: string | null
   /** The print file is an unsliced project that must be sliced before it can print */
