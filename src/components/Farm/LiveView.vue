@@ -600,6 +600,16 @@
             v-if="zoom.scale > 1"
             class="lv-zoom-chip"
           >{{ zoom.scale.toFixed(1) }}×</span>
+          <!-- Why the printer stopped, as on its card, but along the top so the bed stays in view -->
+          <div
+            v-if="enlargedBand"
+            class="lv-enlarged-band"
+            :class="{ 'is-amber': enlarged.printerState !== 'error' && enlarged.state !== 'error' }"
+            role="alert"
+          >
+            <strong>{{ enlargedBand.title }}</strong>
+            <span>{{ enlargedBand.message }}</span>
+          </div>
         </div>
         <div
           v-else
@@ -718,6 +728,7 @@ import {
   clockTime,
   displayStatus,
   duration,
+  pauseError,
   SEVERITY_RANK,
   readyQueue,
   worstSeverity,
@@ -1508,6 +1519,7 @@ function gotoPrinter(printerId: number) {
 
 const enlargeId = ref<number | null>(null)
 const enlarged = computed(() => printers.value.find((p) => p.printerId === enlargeId.value) ?? null)
+const enlargedBand = computed(() => (enlarged.value ? pauseError(enlarged.value) : null))
 const enlargedSrc = ref('')
 const enlargedFailed = ref(false)
 const enlargedLoading = ref(false)
@@ -2183,6 +2195,26 @@ onUnmounted(() => {
   position: relative;
   overflow: hidden;
   touch-action: none;
+}
+
+.lv-enlarged-band {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 12px;
+  padding: 10px 16px;
+  color: #fff;
+  background: rgba(190, 30, 30, 0.92);
+  font-size: 1.2rem;
+  pointer-events: none;
+}
+
+.lv-enlarged-band.is-amber {
+  color: #1a1300;
+  background: rgba(210, 153, 34, 0.94);
 }
 
 .lv-enlarged-view.is-zoomed {
