@@ -2,6 +2,7 @@ import { reactive, watch } from 'vue'
 
 export type LiveFilter = 'all' | 'printing' | 'finished' | 'idle' | 'paused' | 'attention' | 'offline'
 export type LiveSort = 'default' | 'name' | 'remaining' | 'progress' | 'severity'
+export type LiveTheme = 'modern' | 'classic'
 export type LiveDensity = 'compact' | 'standard' | 'detailed'
 
 export interface LivePrefs {
@@ -9,6 +10,7 @@ export interface LivePrefs {
   /** printerType number, or null for every type */
   type: number | null
   sort: LiveSort
+  theme: LiveTheme
   density: LiveDensity
   /** 0 = automatic from the screen width */
   columns: number
@@ -16,7 +18,7 @@ export interface LivePrefs {
 
 const KEY = 'live.prefs.v2'
 
-const DEFAULTS: LivePrefs = { filter: 'all', type: null, sort: 'default', density: 'standard', columns: 0 }
+const DEFAULTS: LivePrefs = { filter: 'all', type: null, sort: 'default', theme: 'modern', density: 'standard', columns: 0 }
 
 function safeRead<T>(key: string): T | null {
   try {

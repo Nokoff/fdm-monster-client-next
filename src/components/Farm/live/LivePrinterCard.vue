@@ -7,6 +7,8 @@
       `layout-${layout}`,
       {
         'is-wall': wall,
+        'is-classic': classic,
+        'has-model': thumbnail && cameraSrc && !cameraFailed && printer.fileName && density !== 'compact',
         'is-standard': standardCard,
         'has-critical': worst === 'critical',
         'has-warning': worst === 'warning',
@@ -236,7 +238,7 @@
         >Initializing</div>
 
         <LiveNextOverlay
-          v-if="todo && standardCard"
+          v-if="classic && todo && standardCard"
           v-bind="todo"
           class="lv-todo-oncam"
           :can-download="!readonly && todo.canDownload"
@@ -250,7 +252,6 @@
         />
       </div>
 
-      <!-- The next step sits under the camera, so the bed stays in view (the wide row layout keeps it over the camera) -->
       <LiveNextOverlay
         v-if="todo"
         v-bind="todo"
@@ -269,7 +270,7 @@
       <!-- Print info -->
       <section class="lv-info">
         <div
-          v-if="printer.order && density !== 'compact'"
+          v-if="printer.order && (density !== 'compact' || (!classic && hasJob))"
           class="lv-customer"
           :title="orderTitle"
         >
@@ -310,7 +311,7 @@
           <img
             v-if="thumbnail && cameraSrc && !cameraFailed && density !== 'compact'"
             :src="thumbnail"
-            alt=""
+            alt="Model preview"
             class="lv-file-thumb is-zoomable"
             role="button"
             tabindex="0"
@@ -327,7 +328,7 @@
         </div>
 
         <!-- Running or paused job: percentage and time left lead -->
-        <template v-if="hasJob">
+        <template v-if="hasJob && (classic || (status !== 'heating' && !initializing))">
           <div class="lv-headline">
             <div class="lv-figures">
               <span class="lv-pct">{{ printer.progress !== null ? `${Math.floor(printer.progress)}%` : '–' }}</span>
@@ -357,7 +358,7 @@
         <div
           v-else-if="!todo"
           class="lv-idle"
-        >{{ idleText }}</div>
+        >{{ !classic && initializing ? 'Initializing' : !classic && status === 'heating' ? 'Heating' : idleText }}</div>
 
         <!-- Layer, elapsed time and temperatures share one row; the narrowest cards fold it away -->
         <div
@@ -586,6 +587,7 @@ const props = defineProps<{
   density: LiveDensity
   layout?: 'grid' | 'focus'
   wall?: boolean
+  classic?: boolean
   now: number
   cameraSrc: string
   cameraFailed: boolean
@@ -732,6 +734,7 @@ const showTemps = computed(() => {
     hasJob.value ||
     props.density === 'detailed' ||
     status.value === 'error' ||
+    (!props.classic && status.value === 'heating') ||
     temperatures.some((t) => (t.target ?? 0) > 0)
   )
 })
@@ -844,7 +847,7 @@ const nextLabel = computed(() => (hasJob.value ? 'Up next' : 'Print next'))
   min-width: 0;
   background: var(--lv-surface);
   border: 1px solid var(--lv-border);
-  border-radius: 10px;
+  border-radius: 8px;
   overflow: hidden;
   scroll-margin: 80px;
 }
@@ -1106,7 +1109,6 @@ a.lv-order:hover {
   color: rgba(255, 255, 255, 0.9) !important;
 }
 
-/* Over the camera only in the wide row layout (below); everywhere else it sits under the picture */
 .lv-todo-oncam {
   display: none !important;
 }
@@ -1602,7 +1604,11 @@ a.lv-unit {
   display: contents;
 }
 
-.is-standard {
+.lv-card.is-classic {
+  border-radius: 10px;
+}
+
+.is-classic.is-standard {
   border-radius: 12px;
   border-color: var(--lv-border-strong);
 }
@@ -1784,7 +1790,7 @@ a.lv-unit {
 
 /* One wide card per row: picture left, the details beside it */
 @container lvcard (min-width: 740px) {
-  .is-standard .lv-card-body {
+  .is-classic.is-standard .lv-card-body {
     display: grid;
     grid-template-columns: minmax(120px, 16%) auto minmax(0, 1fr) minmax(170px, 21%);
     grid-template-areas:
@@ -1800,34 +1806,34 @@ a.lv-unit {
     min-height: 204px;
   }
 
-  .is-standard .lv-todo-oncam {
+  .is-classic.is-standard .lv-todo-oncam {
     display: flex !important;
   }
 
-  .is-standard .lv-todo-under {
+  .is-classic.is-standard .lv-todo-under {
     display: none !important;
   }
 
   /* The overlay takes the bottom of the picture: the camera chip and enlarge button move up */
-  .is-standard .lv-media.has-todo .lv-cam-chip,
-  .is-standard .lv-media.has-todo .lv-enlarge {
+  .is-classic.is-standard .lv-media.has-todo .lv-cam-chip,
+  .is-classic.is-standard .lv-media.has-todo .lv-enlarge {
     top: 8px;
     bottom: auto;
   }
 
   /* A wider picture when it carries the next print, so the overlay leaves the bed in view */
-  .is-standard .lv-card-body:has(.lv-media.has-todo) {
+  .is-classic.is-standard .lv-card-body:has(.lv-media.has-todo) {
     grid-template-columns: minmax(280px, 30%) auto minmax(0, 1fr) minmax(170px, 21%);
   }
 
-  .is-standard .lv-info,
-  .is-standard .lv-strip,
-  .is-standard .lv-headline,
-  .is-standard .lv-stats {
+  .is-classic.is-standard .lv-info,
+  .is-classic.is-standard .lv-strip,
+  .is-classic.is-standard .lv-headline,
+  .is-classic.is-standard .lv-stats {
     display: contents;
   }
 
-  .is-standard .lv-media {
+  .is-classic.is-standard .lv-media {
     grid-area: media;
     align-self: stretch;
     aspect-ratio: auto;
@@ -1836,36 +1842,36 @@ a.lv-unit {
     overflow: hidden;
   }
 
-  .is-standard .lv-head { grid-area: head; padding: 0; min-height: 30px; }
-  .is-standard .lv-flag { grid-area: flag; margin: 0; }
-  .is-standard .lv-customer { grid-area: order; }
-  .is-standard .lv-figures,
-  .is-standard .lv-idle { grid-area: figures; }
-  .is-standard .lv-bar { grid-area: bar; height: 12px; }
-  .is-standard .lv-filaments { grid-area: filaments; }
-  .is-standard .lv-file { grid-area: file; }
-  .is-standard .lv-completion { grid-area: completion; }
-  .is-standard .lv-meta { grid-area: meta; }
-  .is-standard .lv-temps { grid-area: temps; }
+  .is-classic.is-standard .lv-head { grid-area: head; padding: 0; min-height: 30px; }
+  .is-classic.is-standard .lv-flag { grid-area: flag; margin: 0; }
+  .is-classic.is-standard .lv-customer { grid-area: order; }
+  .is-classic.is-standard .lv-figures,
+  .is-classic.is-standard .lv-idle { grid-area: figures; }
+  .is-classic.is-standard .lv-bar { grid-area: bar; height: 12px; }
+  .is-classic.is-standard .lv-filaments { grid-area: filaments; }
+  .is-classic.is-standard .lv-file { grid-area: file; }
+  .is-classic.is-standard .lv-completion { grid-area: completion; }
+  .is-classic.is-standard .lv-meta { grid-area: meta; }
+  .is-classic.is-standard .lv-temps { grid-area: temps; }
 
-  .is-standard .lv-shipby {
+  .is-classic.is-standard .lv-shipby {
     margin-left: 0;
   }
 
-  .is-standard .lv-pct,
-  .is-standard .lv-left {
+  .is-classic.is-standard .lv-pct,
+  .is-classic.is-standard .lv-left {
     font-size: clamp(1.25rem, 6cqi, 4.5rem);
   }
 
-  .is-standard .lv-left {
+  .is-classic.is-standard .lv-left {
     padding-inline-start: clamp(8px, 2cqi, 24px);
   }
 
-  .is-standard .lv-completion strong {
+  .is-classic.is-standard .lv-completion strong {
     font-size: clamp(1.2rem, 2.2cqi, 1.8rem);
   }
 
-  .is-standard :is(.lv-completion, .lv-meta, .lv-temps) {
+  .is-classic.is-standard :is(.lv-completion, .lv-meta, .lv-temps) {
     align-self: stretch;
     border-inline-start: 1px solid var(--lv-border-strong);
     padding: 6px 0 6px 12px;
@@ -1874,20 +1880,134 @@ a.lv-unit {
     color: var(--lv-text-2);
   }
 
-  .is-standard .lv-meta {
+  .is-classic.is-standard .lv-meta {
     display: grid;
     align-content: center;
     gap: 6px;
   }
 
-  .is-standard .lv-temps {
+  .is-classic.is-standard .lv-temps {
     align-items: center;
   }
 
-  .is-standard .lv-temps-main {
+  .is-classic.is-standard .lv-temps-main {
     flex-wrap: wrap;
     gap: 4px 10px;
   }
+}
+
+/* The operator grid gives the camera a full-height column as soon as the job fits beside it. */
+@container lvcard (min-width: 300px) {
+  .layout-grid:not(.is-wall, .is-classic) .lv-card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-areas:
+      "head head"
+      "flag flag"
+      "media info"
+      "media strip"
+      "next next";
+    grid-template-rows: auto auto 1fr auto auto;
+    padding: 0 9px;
+    column-gap: 9px;
+    padding-bottom: 5px;
+  }
+
+  .layout-grid:not(.is-wall, .is-classic) .lv-head { grid-area: head; padding-inline: 0; }
+  .layout-grid:not(.is-wall, .is-classic) .lv-flag { grid-area: flag; margin-inline: 0; }
+  .layout-grid:not(.is-wall, .is-classic) .lv-info { grid-area: info; padding: 4px 0; min-width: 0; }
+  .layout-grid:not(.is-wall, .is-classic) .lv-strip { grid-area: strip; padding: 2px 0; }
+  .layout-grid:not(.is-wall, .is-classic) .lv-todo-under { grid-area: next; margin-top: 6px; }
+
+  .layout-grid:not(.is-wall, .is-classic) .lv-media {
+    grid-area: media;
+    aspect-ratio: auto;
+    min-height: 112px;
+    border: 1px solid var(--lv-border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .layout-grid:not(.is-wall, .is-classic) .lv-figures {
+    flex-wrap: wrap;
+    column-gap: 6px;
+  }
+
+  .layout-grid:not(.is-wall, .is-classic) .lv-word {
+    display: none;
+  }
+}
+
+@container lvcard (min-width: 450px) {
+  .layout-grid.has-model:not(.is-wall, .is-classic) .lv-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(56px, 32%);
+    align-content: center;
+    column-gap: 8px;
+  }
+
+  .layout-grid.has-model:not(.is-wall, .is-classic) .lv-info > :not(.lv-file) {
+    grid-column: 1;
+  }
+
+  .layout-grid.has-model:not(.is-wall, .is-classic) .lv-file {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    align-self: center;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: right;
+  }
+
+  .layout-grid.has-model:not(.is-wall, .is-classic) .lv-file-thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+.lv-card:not(.is-classic) .lv-figures .lv-left {
+  order: -1;
+  border: 0;
+  padding: 0;
+  font-size: clamp(1.2rem, 7cqi, 2rem);
+  font-weight: 800;
+}
+
+.lv-card:not(.is-classic) .lv-figures .lv-pct {
+  font-size: clamp(1rem, 5cqi, 1.5rem);
+  color: var(--lv-tone);
+}
+
+.lv-card:not(.is-classic) .lv-bar {
+  height: 6px;
+}
+
+.is-wall:not(.show-wall-camera, .is-classic) .lv-media {
+  display: contents;
+}
+
+.is-wall:not(.show-wall-camera, .is-classic) .lv-media > :not(.lv-band, .lv-initializing) {
+  display: none;
+}
+
+.is-wall:not(.show-wall-camera, .is-classic) :is(.lv-band, .lv-initializing) {
+  position: static;
+  transform: none;
+  margin: 0 8px;
+}
+
+.is-wall:not(.is-classic) .lv-enlarge,
+.is-wall:not(.is-classic) :is(.lv-strip, .lv-stats, .lv-file, .lv-completion) {
+  display: none;
+}
+
+.is-wall:not(.is-classic) .lv-figures .lv-left {
+  font-size: clamp(2rem, 10cqi, 4rem);
+}
+
+.is-wall:not(.is-classic) .lv-figures .lv-pct {
+  font-size: clamp(1.5rem, 6cqi, 2.5rem);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,7 @@
 <template>
   <section
     class="lv-alerts"
-    :class="{ 'is-calm': onlyInfo }"
+    :class="{ 'is-calm': onlyInfo, 'is-classic': classic }"
     aria-label="Alerts"
   >
     <header class="lv-alerts-head">
@@ -11,7 +11,7 @@
             size="18"
             aria-hidden="true"
           >check_circle</v-icon>
-          No alerts: every printer is fine
+          {{ classic ? 'No alerts: every printer is fine' : 'All printers operating normally' }}
         </span>
         <!-- Info (mostly "Finished") already shows on the cards: a quiet link, not a count of alerts -->
         <v-btn
@@ -24,7 +24,7 @@
         >{{ infoText }}</v-btn>
       </template>
       <template v-else>
-        <span class="lv-alerts-title">Alerts</span>
+        <span class="lv-alerts-title">{{ classic ? 'Alerts' : 'Attention required' }}</span>
         <span
           v-for="c in counts"
           :key="c.severity"
@@ -140,6 +140,7 @@ const props = defineProps<{
   firstSeen: Record<string, number>
   /** Wall screen: only the alerts that need someone, nothing collapsible */
   wall?: boolean
+  classic?: boolean
 }>()
 
 const emit = defineEmits<{ ack: [string]; unack: [string]; goto: [number] }>()
@@ -165,12 +166,10 @@ const counts = computed(() =>
     .map((c) => ({ ...c, label: c.n === 1 && c.severity === 'warning' ? 'warning' : c.plural }))
 )
 
-/** Collapsed: critical always shows, plus the first few warnings; info and acknowledged ones only when expanded */
-const COLLAPSED_WARNINGS = 3
 const collapsed = computed(() => {
   const critical = open.value.filter((a) => a.severity === 'critical')
-  const warnings = open.value.filter((a) => a.severity === 'warning').slice(0, COLLAPSED_WARNINGS)
-  return [...critical, ...warnings]
+  if (!props.classic) return critical
+  return [...critical, ...open.value.filter((a) => a.severity === 'warning').slice(0, 3)]
 })
 
 const shown = computed(() => {
@@ -209,6 +208,11 @@ const hiddenCount = computed(() => open.value.length + acked.value.length - coll
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
+  min-height: 36px;
+  padding: 0 8px 0 12px;
+}
+
+.is-classic:not(.is-calm) .lv-alerts-head {
   min-height: 40px;
   padding: 4px 8px 4px 14px;
 }

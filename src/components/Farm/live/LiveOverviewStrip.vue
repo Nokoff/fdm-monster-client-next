@@ -1,6 +1,7 @@
 <template>
   <div
     class="lv-overview"
+    :class="{ 'is-classic': classic }"
     role="status"
     aria-label="Farm overview"
   >
@@ -10,15 +11,12 @@
       type="button"
       class="lv-stat"
       :class="[s.tone ? `tone-${s.tone}` : null, { 'is-active': s.filter && activeFilter === s.filter, 'is-zero': !s.value && s.dimWhenZero, 'needs-turnaround': s.urgent && s.value > 0 }]"
-      :disabled="!s.filter"
+      :disabled="!s.filter || wall"
       :title="s.title"
+      :aria-pressed="s.filter && !wall ? activeFilter === s.filter : undefined"
       @click="s.filter && emit('filter', s.filter)"
     >
-      <v-icon
-        size="18"
-        class="lv-stat-icon"
-        aria-hidden="true"
-      >{{ s.icon }}</v-icon>
+      <v-icon v-if="classic" size="18" class="lv-stat-icon" aria-hidden="true">{{ classicIcons[s.key] }}</v-icon>
       <span class="lv-stat-text">
         <span class="lv-stat-value">{{ s.display ?? s.value }}</span>
         <span class="lv-stat-label">{{ s.label }}</span>
@@ -26,7 +24,7 @@
     </button>
 
     <div
-      v-if="foldedStats.length"
+      v-if="!wall && foldedStats.length"
       class="lv-stat lv-stat-folded"
       :title="`Nothing ${foldedStats.map((s) => s.label.toLowerCase()).join(', ')} right now`"
     >
@@ -34,14 +32,11 @@
     </div>
 
     <div
+      v-if="!wall"
       class="lv-stat lv-stat-wide"
       :title="nextDone ? `${nextDone.name} finishes ~${nextDone.at}` : 'No print running'"
     >
-      <v-icon
-        size="18"
-        class="lv-stat-icon"
-        aria-hidden="true"
-      >schedule</v-icon>
+      <v-icon v-if="classic" size="18" class="lv-stat-icon" aria-hidden="true">schedule</v-icon>
       <span class="lv-stat-text">
         <span class="lv-stat-value">{{ nextDone ? nextDone.inText : '—' }}</span>
         <span class="lv-stat-label text-truncate">{{ nextDone ? `Next done · ${nextDone.name}` : 'Next done' }}</span>
@@ -69,6 +64,8 @@ const props = defineProps<{
   waitingCount?: number
   now: number
   activeFilter: LiveFilter
+  wall?: boolean
+  classic?: boolean
 }>()
 
 const emit = defineEmits<{ filter: [LiveFilter] }>()
@@ -78,7 +75,6 @@ interface Stat {
   label: string
   value: number
   display?: string
-  icon: string
   tone?: StatusStyle['tone']
   urgent?: boolean
   filter?: LiveFilter
@@ -86,6 +82,18 @@ interface Stat {
   dimWhenZero?: boolean
   /** At zero it folds into the one quiet "…: 0" tile, unless its filter is on */
   foldWhenZero?: boolean
+}
+
+const classicIcons: Record<string, string> = {
+  total: 'print',
+  printing: 'play_circle',
+  finished: 'task_alt',
+  idle: 'radio_button_unchecked',
+  paused: 'pause_circle',
+  offline: 'cloud_off',
+  attention: 'report',
+  util: 'speed',
+  queue: 'queue'
 }
 
 const stats = computed<Stat[]>(() => {
@@ -100,47 +108,54 @@ const stats = computed<Stat[]>(() => {
   const disabled = props.printers.length - enabled.length
   const finished = turnaroundPriority('complete', props.hasWaitingWork, null, props.waitingCount ?? 0)
   const idle = turnaroundPriority('idle', props.hasWaitingWork, null, props.waitingCount ?? 0)
+  const utilisationStat: Stat = {
+    key: 'util',
+    label: 'Utilisation',
+    value: utilisation,
+    display: `${utilisation}%`,
+    tone: props.classic ? undefined : utilisation >= 75 ? 'green' : utilisation >= 50 ? 'amber' : 'red',
+    title: 'Printing right now, out of all enabled printers'
+  }
   const list: Stat[] = [
     {
       key: 'total',
       label: 'Printers',
       value: enabled.length,
-      icon: 'print',
       filter: 'all',
       title: disabled ? `${enabled.length} enabled, ${disabled} disabled` : `${enabled.length} printers`
     },
-    { key: 'printing', label: 'Printing', value: printing, icon: 'play_circle', tone: 'green', filter: 'printing', title: 'Printing or heating up', dimWhenZero: true },
-    { key: 'finished', label: 'Finished', value: count('complete'), icon: 'task_alt', tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished: bed needs clearing', dimWhenZero: true, foldWhenZero: true, urgent: !!finished },
-    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), icon: 'radio_button_unchecked', tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, foldWhenZero: true, urgent: !!idle },
-    { key: 'paused', label: 'Paused', value: count('paused'), icon: 'pause_circle', tone: 'amber', filter: 'paused', title: 'Paused', dimWhenZero: true, foldWhenZero: true },
-    { key: 'offline', label: 'Offline', value: count('offline', 'unknown'), icon: 'cloud_off', tone: 'muted', filter: 'offline', title: 'Offline or status unknown', dimWhenZero: true, foldWhenZero: true },
+    { key: 'printing', label: 'Printing', value: printing, tone: 'green', filter: 'printing', title: 'Printing or heating up', dimWhenZero: true },
+    { key: 'finished', label: 'Finished', value: count('complete'), tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished: bed needs clearing', dimWhenZero: true, urgent: !!finished },
+    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, urgent: !!idle },
+    { key: 'paused', label: 'Paused', value: count('paused'), tone: 'amber', filter: 'paused', title: 'Paused', dimWhenZero: true, foldWhenZero: true },
+    { key: 'offline', label: 'Offline', value: count('offline', 'unknown'), tone: 'muted', filter: 'offline', title: 'Offline or status unknown', dimWhenZero: true, foldWhenZero: true },
     {
       key: 'attention',
       label: 'Attention',
       value: attention,
-      icon: 'report',
       tone: attention ? 'red' : 'grey',
       filter: 'attention',
       title: 'Printers with a red or amber alert (acknowledged ones included)',
-      dimWhenZero: true,
-      foldWhenZero: true
+      dimWhenZero: true
     },
-    {
-      key: 'util',
-      label: 'Utilisation',
-      value: utilisation,
-      display: `${utilisation}%`,
-      icon: 'speed',
-      title: 'Printing right now, out of all enabled printers'
-    }
+    utilisationStat
   ]
   if (props.queueCount !== null) {
-    list.push({ key: 'queue', label: 'In queue', value: props.queueCount, icon: 'queue', title: 'Jobs in the print queue', dimWhenZero: true, foldWhenZero: true })
+    list.push({ key: 'queue', label: 'In queue', value: props.queueCount, title: 'Jobs in the print queue', dimWhenZero: true })
   }
-  return list
+  if (props.wall) {
+    return [
+      utilisationStat,
+      { key: 'printing', label: 'Printing', value: printing, display: `${printing} / ${enabled.length}`, tone: 'green', title: 'Printing or heating up' },
+      { key: 'queue', label: 'Queue', value: props.queueCount ?? 0, display: props.queueCount === null ? '—' : undefined, title: 'Jobs in the print queue' }
+    ]
+  }
+  if (props.classic) return list
+  const order = ['total', 'printing', 'util', 'attention', 'finished', 'idle', 'queue', 'paused', 'offline']
+  return order.flatMap((key) => list.filter((stat) => stat.key === key))
 })
 
-const folds = (s: Stat) => !!s.foldWhenZero && !s.value && props.activeFilter !== s.filter
+const folds = (s: Stat) => (s.foldWhenZero || (props.classic && ['attention', 'finished', 'idle', 'queue'].includes(s.key))) && !s.value && props.activeFilter !== s.filter
 const shownStats = computed(() => stats.value.filter((s) => !folds(s)))
 const foldedStats = computed(() => stats.value.filter(folds))
 
@@ -171,12 +186,12 @@ const doneWithinHour = computed(() => running.value.filter((p) => p.remainingSec
 }
 
 .lv-stat {
-  flex: 1 1 110px;
+  flex: 1 1 92px;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
-  padding: 8px 14px;
+  min-height: 62px;
+  padding: 6px 12px;
   background: var(--lv-surface);
   color: var(--lv-text);
   text-align: left;
@@ -215,7 +230,10 @@ button.lv-stat:focus-visible {
 }
 
 .lv-stat-folded {
-  flex: 0 1 auto;
+  flex: 1 0 100%;
+  order: 1;
+  min-height: 22px;
+  padding-block: 2px;
 }
 
 .lv-stat-folded .lv-stat-label {
@@ -224,13 +242,8 @@ button.lv-stat:focus-visible {
 }
 
 .lv-stat-wide {
-  flex: 2 1 220px;
+  flex: 1.4 1 138px;
   min-width: 0;
-}
-
-.lv-stat-icon {
-  color: var(--lv-tone, var(--lv-text-2));
-  opacity: 0.9;
 }
 
 .lv-stat-text {
@@ -241,6 +254,7 @@ button.lv-stat:focus-visible {
 }
 
 .lv-stat-value {
+  color: var(--lv-tone, var(--lv-text));
   font-size: 1.25rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -259,20 +273,50 @@ button.lv-stat:focus-visible {
   white-space: nowrap;
 }
 
-.lv-stat.is-zero .lv-stat-icon,
 .lv-stat.is-zero .lv-stat-value {
   color: var(--lv-text-3);
 }
 
+.is-classic .lv-stat {
+  flex-basis: 110px;
+  min-height: 56px;
+  padding: 8px 14px;
+}
+
+.is-classic .lv-stat-folded {
+  flex: 0 1 auto;
+  order: 0;
+}
+
+.is-classic .lv-stat-wide {
+  flex: 2 1 220px;
+}
+
+.is-classic .lv-stat-value {
+  color: var(--lv-text);
+}
+
+.is-classic .lv-stat-icon {
+  color: var(--lv-tone, var(--lv-text-2));
+  opacity: 0.9;
+}
+
+.is-classic .lv-stat.is-zero :is(.lv-stat-icon, .lv-stat-value) {
+  color: var(--lv-text-3);
+}
+
 @media (max-width: 599.98px) {
-  .lv-stat {
+  .lv-stat,
+  .is-classic .lv-stat {
     flex: 1 1 30%;
     min-height: 48px;
     padding: 6px 10px;
     gap: 6px;
   }
 
-  .lv-stat-wide {
+  .lv-stat-wide,
+  .is-classic .lv-stat-wide,
+  .lv-overview:not(.is-classic) .lv-stat-folded {
     flex-basis: 100%;
   }
 

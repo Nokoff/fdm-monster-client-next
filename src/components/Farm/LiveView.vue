@@ -2,12 +2,12 @@
   <div
     ref="rootRef"
     class="live-root"
-    :class="{ 'live-wall': wall, 'is-fullscreen': isFullscreen }"
+    :class="{ 'live-wall': wall, 'is-fullscreen': isFullscreen, 'is-classic': classic }"
     @keydown.esc="onEscape"
   >
     <!-- Toolbar: title, data freshness, alerts, and every display setting in one row -->
     <div class="lv-toolbar">
-      <h1 class="lv-title">Live</h1>
+      <h1 class="lv-title">{{ wall && !classic ? 'Print farm' : 'Live' }}</h1>
       <span
         class="lv-fresh"
         :class="`fresh-${freshness.state}`"
@@ -21,6 +21,7 @@
       <v-spacer />
 
       <LiveSoundMenu
+        v-if="!wall || classic"
         :prefs="soundPrefs"
         :blocked="soundBlocked"
         :supported="soundSupported"
@@ -302,6 +303,19 @@
             class="lv-view-menu"
             min-width="280"
           >
+            <div class="lv-menu-label">Live theme</div>
+            <v-btn-toggle
+              v-model="prefs.theme"
+              aria-label="Live theme"
+              density="compact"
+              variant="outlined"
+              divided
+              mandatory
+              class="w-100"
+            >
+              <v-btn value="modern" size="small" class="flex-grow-1">Modern</v-btn>
+              <v-btn value="classic" size="small" class="flex-grow-1">Classic</v-btn>
+            </v-btn-toggle>
             <div class="lv-menu-label">Printer type</div>
             <v-select
               v-model="prefs.type"
@@ -383,13 +397,22 @@
           title="Stream view: a screen for viewers at home, to capture in OBS and stream to YouTube"
         >Stream</v-btn>
       </template>
-      <v-btn
-        v-else
-        size="small"
-        variant="tonal"
-        prepend-icon="close"
-        @click="exitWall"
-      >Exit wall screen</v-btn>
+      <template v-else>
+        <v-btn
+          size="small"
+          variant="text"
+          prepend-icon="videocam"
+          v-if="!classic"
+          :aria-pressed="wallCameras"
+          @click="wallCameras = !wallCameras"
+        >Cameras</v-btn>
+        <v-btn
+          size="small"
+          variant="tonal"
+          prepend-icon="close"
+          @click="exitWall"
+        >Exit wall screen</v-btn>
+      </template>
     </div>
 
     <LiveOverviewStrip
@@ -402,8 +425,14 @@
       :waiting-count="upNextEntries.length"
       :now="now"
       :active-filter="wall ? 'all' : prefs.filter"
+      :classic="classic"
+      :wall="wall && !classic"
       @filter="setFilter"
     />
+
+    <div v-if="!wall && !classic && (prefs.filter !== 'all' || prefs.type !== null)" class="lv-filter-bar">
+      <v-btn size="x-small" variant="text" prepend-icon="close" @click="clearFilters">Clear printer filters</v-btn>
+    </div>
 
     <LiveAlertPanel
       v-if="loaded"
@@ -411,107 +440,136 @@
       :alerts="allAlerts"
       :acks="acks"
       :first-seen="firstSeen"
+      :classic="classic"
       :wall="wall"
       @ack="ack"
       @unack="unack"
       @goto="gotoPrinter"
     />
 
-    <!-- Single-printer focus -->
-    <div
-      v-if="focused"
-      class="lv-focus lv-section"
-    >
-      <div class="lv-focus-bar">
+    <div class="lv-workspace" :class="{ 'has-queue': readyQueueAvailable && !wall && !classic }">
+      <section class="lv-printers" aria-label="Printers">
+        <!-- Single-printer focus -->
+        <div
+          v-if="focused"
+          class="lv-focus lv-section"
+        >
+          <div class="lv-focus-bar">
+            <v-btn
+              size="small"
+              variant="text"
+              prepend-icon="arrow_back"
+              @click="focusId = null"
+            >All printers</v-btn>
+            <v-spacer />
+            <span class="lv-focus-pos">{{ focusIndex + 1 }} / {{ visible.length }}</span>
+            <v-btn
+              size="small"
+              variant="text"
+              icon="chevron_left"
+              aria-label="Previous printer"
+              :disabled="visible.length < 2"
+              @click="stepFocus(-1)"
+            />
+            <v-btn
+              size="small"
+              variant="text"
+              icon="chevron_right"
+              aria-label="Next printer"
+              :disabled="visible.length < 2"
+              @click="stepFocus(1)"
+            />
+          </div>
+          <LivePrinterCard
+            v-bind="cardProps(focused)"
+            layout="focus"
+            :density="'detailed'"
+            :classic="classic"
+            v-on="cardEvents(focused)"
+          />
+        </div>
+
+        <!-- Grid -->
+        <div
+          v-else
+          class="lv-grid"
+          :class="{ 'is-stale': freshness.state === 'stale' }"
+          :style="gridStyle"
+        >
+          <LivePrinterCard
+            v-for="p in visible"
+            :id="`live-printer-${p.printerId}`"
+            :key="p.printerId"
+            v-bind="cardProps(p)"
+            :density="wall ? 'standard' : prefs.density"
+            :wall="wall"
+            :classic="classic"
+            :class="{ 'show-wall-camera': wall && wallCameras }"
+            v-on="cardEvents(p)"
+          />
+        </div>
+
+        <div
+          v-if="loaded && !printers.length"
+          class="lv-empty"
+        >No printers yet. Add them on the Printers page.</div>
+        <div
+          v-else-if="loaded && !visible.length && !focused"
+          class="lv-empty"
+        >
+          No printers match this filter.
+          <v-btn
+            size="small"
+            variant="text"
+            @click="clearFilters"
+          >Show all</v-btn>
+        </div>
+      </section>
+
+      <aside
+        v-if="readyQueueAvailable"
+        class="lv-queue"
+        :class="{ 'is-collapsed': queueCollapsed && !wall && !classic }"
+        aria-label="Print queue"
+      >
         <v-btn
+          v-if="!wall && !classic"
+          class="lv-queue-toggle"
           size="small"
           variant="text"
-          prepend-icon="arrow_back"
-          @click="focusId = null"
-        >All printers</v-btn>
-        <v-spacer />
-        <span class="lv-focus-pos">{{ focusIndex + 1 }} / {{ visible.length }}</span>
-        <v-btn
-          size="small"
-          variant="text"
-          icon="chevron_left"
-          aria-label="Previous printer"
-          :disabled="visible.length < 2"
-          @click="stepFocus(-1)"
+          :prepend-icon="queueCollapsed ? 'expand_more' : 'expand_less'"
+          :aria-expanded="!queueCollapsed"
+          aria-controls="live-ready-queue"
+          @click="queuePanelOpen = queueCollapsed"
+        >{{ queueCollapsed ? `Queue · ${upNextEntries.length}${readyQueueStale ? ' · Stale' : ''}` : 'Collapse queue' }}</v-btn>
+        <!-- Website units at Ready to Print, in the order to print them -->
+        <p v-if="readyQueueStale && (!queueCollapsed || wall || classic)" class="lv-queue-stale" role="status">
+          Website unavailable. Showing the last retrieved queue.
+        </p>
+        <LiveReadyQueue
+          id="live-ready-queue"
+          v-show="!queueCollapsed || wall || classic"
+          v-model:expanded="readyQueueExpanded"
+          :entries="upNextEntries"
+          :shown="visibleReadyEntries"
+          :assigned-to="assignedTo"
+          :images="unitImages"
+          :downloading="downloading"
+          :wall="wall"
+          :printers="sendTargets"
+          :dragging-ref="draggingRef"
+          :dragging-sent="draggingSent"
+          :busy="sendingRef"
+          :readonly="readonly || readyQueueStale"
+          :now="now"
+          @download="downloadRef"
+          @send="(ref: string, printerId: number) => void markSent(ref, printerId)"
+          @unsend="(ref: string) => void markSent(ref, null)"
+          @drag-start="(ref: string) => (draggingRef = ref)"
+          @drag-end="draggingRef = null"
         />
-        <v-btn
-          size="small"
-          variant="text"
-          icon="chevron_right"
-          aria-label="Next printer"
-          :disabled="visible.length < 2"
-          @click="stepFocus(1)"
-        />
-      </div>
-      <LivePrinterCard
-        v-bind="cardProps(focused)"
-        layout="focus"
-        :density="'detailed'"
-        v-on="cardEvents(focused)"
-      />
+      </aside>
     </div>
-
-    <!-- Grid -->
-    <div
-      v-else
-      class="lv-grid"
-      :class="{ 'is-stale': freshness.state === 'stale' }"
-      :style="gridStyle"
-    >
-      <LivePrinterCard
-        v-for="p in visible"
-        :id="`live-printer-${p.printerId}`"
-        :key="p.printerId"
-        v-bind="cardProps(p)"
-        :density="wall ? 'standard' : prefs.density"
-        :wall="wall"
-        v-on="cardEvents(p)"
-      />
-    </div>
-
-    <div
-      v-if="loaded && !printers.length"
-      class="lv-empty"
-    >No printers yet. Add them on the Printers page.</div>
-    <div
-      v-else-if="loaded && !visible.length && !focused"
-      class="lv-empty"
-    >
-      No printers match this filter.
-      <v-btn
-        size="small"
-        variant="text"
-        @click="clearFilters"
-      >Show all</v-btn>
-    </div>
-
-    <!-- Website units at Ready to Print, in the order to print them -->
-    <LiveReadyQueue
-      v-if="readyQueueAvailable"
-      v-model:expanded="readyQueueExpanded"
-      :entries="upNextEntries"
-      :shown="visibleReadyEntries"
-      :assigned-to="assignedTo"
-      :images="unitImages"
-      :downloading="downloading"
-      :wall="wall"
-      :printers="sendTargets"
-      :dragging-ref="draggingRef"
-      :dragging-sent="draggingSent"
-      :busy="sendingRef"
-      :readonly="readonly"
-      :now="now"
-      @download="downloadRef"
-      @send="(ref: string, printerId: number) => void markSent(ref, printerId)"
-      @unsend="(ref: string) => void markSent(ref, null)"
-      @drag-start="(ref: string) => (draggingRef = ref)"
-      @drag-end="draggingRef = null"
-    />
 
     <!-- Printer event history -->
     <v-dialog
@@ -771,7 +829,9 @@ const imageView = ref<{ src: string; title?: string } | null>(null)
 provide(LIVE_IMAGE_KEY, (src: string, title?: string) => {
   if (src) imageView.value = { src, title }
 })
-const { xs } = useDisplay()
+const { xs, width } = useDisplay()
+const queuePanelOpen = ref<boolean | null>(null)
+const queueCollapsed = computed(() => !(queuePanelOpen.value ?? width.value >= 1280))
 const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
 const pollError = ref<string | null>(null)
@@ -781,6 +841,7 @@ const failingSince = ref<number | null>(null)
 const now = ref(Date.now())
 const tick = ref(Date.now())
 const prefs = useLivePrefs()
+const classic = computed(() => prefs.theme === 'classic')
 const { acks, ack, unack, prune } = useAlertAcks()
 const printerStore = usePrinterStore()
 // Guests at "view" (Settings > Guest access) see everything but change nothing
@@ -1233,6 +1294,7 @@ async function downloadRef(ref: string) {
 
 const webOrders = ref<HeartfeltOrder[]>([])
 const readyQueueAvailable = ref(false)
+const readyQueueStale = ref(false)
 const readyQueueExpanded = ref(false)
 let webOrdersAt = 0
 
@@ -1242,9 +1304,10 @@ async function loadReadyQueue() {
   try {
     webOrders.value = await HeartfeltService.orders(true)
     readyQueueAvailable.value = true
+    readyQueueStale.value = false
   } catch {
-    // website integration not configured or unreachable: no queue
-    readyQueueAvailable.value = false
+    readyQueueStale.value = readyQueueAvailable.value
+    if (readyQueueStale.value) draggingRef.value = null
   }
 }
 
@@ -1291,6 +1354,7 @@ const sendingRef = ref<string | null>(null)
 /** Records (or with null, clears) the printer a unit was sent to from the slicer; shows it at once */
 async function markSent(unitRef: string, printerId: number | null) {
   draggingRef.value = null
+  if (readyQueueStale.value) return
   const unit = webOrders.value.flatMap((o) => o.units).find((u) => u.ref === unitRef)
   if (!unit) return
   const before = unit.sentToPrinterId ?? null
@@ -1530,9 +1594,15 @@ function gotoPrinter(printerId: number) {
     return
   }
   if (!visible.value.some((p) => p.printerId === printerId)) clearFilters()
-  requestAnimationFrame(() =>
-    document.getElementById(`live-printer-${printerId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  )
+  requestAnimationFrame(() => {
+    const card = document.getElementById(`live-printer-${printerId}`)
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    card?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' })
+    card?.animate?.(
+      [{ boxShadow: 'inset 0 0 0 2px var(--lv-blue)' }, { boxShadow: 'inset 0 0 0 2px transparent' }],
+      { duration: 1600, easing: 'steps(1, end)' }
+    )
+  })
 }
 
 const enlargeId = ref<number | null>(null)
@@ -1628,6 +1698,7 @@ function closeEnlarge() {
 }
 
 const wall = ref(false)
+const wallCameras = ref(false)
 const isFullscreen = ref(false)
 const readyQueueLimit = computed(() => (wall.value ? 8 : 10))
 const visibleReadyEntries = computed(() =>
@@ -1918,6 +1989,12 @@ onUnmounted(() => {
   --lv-text-3: #6b7480;
 }
 
+.live-root:not(.is-classic) {
+  --lv-bg: #0b1119;
+  --lv-surface: #121b26;
+  --lv-surface-2: #192536;
+}
+
 .v-theme--light .live-root {
   --lv-green: #1a7f37;
   --lv-blue: #0969da;
@@ -1982,16 +2059,117 @@ onUnmounted(() => {
 }
 
 .lv-section {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 
 .lv-toolbar {
   display: flex;
   align-items: center;
+  position: sticky;
+  top: var(--v-layout-top, 0px);
+  z-index: 6;
+  gap: 6px;
+  margin-bottom: 8px;
+  min-height: 46px;
+  padding-inline: 4px;
+  background: var(--lv-bg);
+  border-bottom: 1px solid var(--lv-border);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.is-classic .lv-toolbar {
+  position: static;
   flex-wrap: wrap;
   gap: 8px 12px;
   margin-bottom: 12px;
   min-height: 36px;
+  padding-inline: 0;
+  background: transparent;
+  border-bottom: 0;
+  overflow: visible;
+  white-space: normal;
+}
+
+.is-classic .lv-section {
+  margin-bottom: 12px;
+}
+
+.is-classic :is(.lv-workspace, .lv-printers, .lv-queue) {
+  display: contents;
+}
+
+.is-classic .lv-queue :deep(.lv-rq) {
+  margin-top: 16px;
+}
+
+.is-fullscreen .lv-toolbar {
+  top: 0;
+}
+
+.lv-toolbar > :not(.v-spacer) {
+  flex-shrink: 0;
+}
+
+.lv-workspace {
+  display: grid;
+  gap: 10px;
+}
+
+.lv-printers,
+.lv-queue {
+  min-width: 0;
+}
+
+.lv-queue-toggle {
+  color: var(--lv-text-2);
+}
+
+.lv-filter-bar {
+  margin: -4px 0 4px;
+}
+
+.lv-queue-stale {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  font-size: 0.75rem;
+  color: var(--lv-amber);
+  background: var(--lv-surface);
+  border: 1px solid var(--lv-border);
+  border-radius: 6px;
+}
+
+.lv-queue :deep(.lv-rq) {
+  margin-top: 0;
+}
+
+@media (min-width: 1280px) {
+  .lv-workspace.has-queue {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 22vw, 348px);
+    align-items: start;
+  }
+
+  .lv-workspace.has-queue:has(.lv-queue.is-collapsed) {
+    grid-template-columns: minmax(0, 1fr) 38px;
+  }
+
+  .has-queue .lv-queue {
+    position: sticky;
+    top: calc(var(--v-layout-top, 0px) + 54px);
+    max-height: calc(100dvh - var(--v-layout-top, 0px) - 66px);
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .lv-queue.is-collapsed .lv-queue-toggle {
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    padding: 10px 0;
+    writing-mode: vertical-rl;
+    background: var(--lv-surface);
+    border: 1px solid var(--lv-border);
+  }
 }
 
 .lv-title {
