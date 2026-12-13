@@ -206,6 +206,8 @@ export interface SlotPlan {
   /** Loaded now; null when empty */
   color: string | null
   type: string | null
+  /** The palette colour the loaded spool snaps to */
+  paletteName?: string | null
   loaded: boolean
   /** keep: holds a colour the print uses; swap: load `want` here; free: not used by the print */
   action: 'keep' | 'swap' | 'free'

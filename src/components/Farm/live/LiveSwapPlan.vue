@@ -14,12 +14,15 @@
         <span
           v-for="(m, i) in model"
           :key="`${m.color}-${i}`"
-          class="lv-swap-sw"
-          role="img"
-          :style="{ background: m.color }"
+          class="lv-swap-chip"
           :title="colourText(m)"
-          :aria-label="colourText(m)"
-        />
+        >
+          <span
+            class="lv-swap-sw"
+            :style="{ background: m.color }"
+          />
+          <span class="lv-swap-name">{{ nameOf(m) }}</span>
+        </span>
         <span
           v-if="!checked"
           class="lv-swap-note"
@@ -47,6 +50,7 @@
             :class="{ 'is-empty': !r.color }"
             :style="r.color ? { background: r.color } : null"
           />
+          <span class="lv-swap-name">{{ r.color ? nameOf(r) : 'Empty' }}</span>
           <template v-if="r.action === 'swap' && r.want">
             <v-icon
               size="12"
@@ -56,6 +60,7 @@
               class="lv-swap-sw"
               :style="{ background: r.want.color }"
             />
+            <span class="lv-swap-name">{{ nameOf(r.want) }}</span>
           </template>
           <v-icon
             v-else-if="r.action === 'keep'"
@@ -108,7 +113,7 @@
 import { computed, ref } from 'vue'
 import type { LiveFilamentSlot } from '@/backend/farm.service'
 import type { FilamentWant, NextPrintSuggestion, SlotPlan } from '@/backend/heartfelt.service'
-import { swapExtruders } from './live-model'
+import { basicColourName, swapExtruders } from './live-model'
 
 const props = defineProps<{
   suggestion: NextPrintSuggestion
@@ -127,6 +132,11 @@ const confirming = ref(false)
 
 function colourText(c: { color: string | null; type: string | null; paletteName?: string | null }) {
   return [c.paletteName, c.type, c.color].filter(Boolean).join(' · ') || 'Empty'
+}
+
+/** What to call a colour on the card: its palette name, else a plain one, else its hex */
+function nameOf(c: { color: string | null; paletteName?: string | null }) {
+  return c.paletteName || basicColourName(c.color) || c.color || ''
 }
 
 const checked = computed(() => props.suggestion.coloursChecked !== false)
@@ -245,6 +255,16 @@ function unload() {
 
 .lv-swap-slot.is-free {
   opacity: 0.65;
+}
+
+.lv-swap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lv-swap-name {
+  white-space: nowrap;
 }
 
 .lv-swap-label {

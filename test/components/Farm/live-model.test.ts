@@ -117,3 +117,16 @@ describe('swapExtruders', () => {
     expect(swapExtruders([{ label: 'T1' }, { label: 'AMS 1·2' }, { label: 'T3' }])).toEqual([1, 3])
   })
 })
+
+describe('basicColourName', () => {
+  it('names plain spool colours', async () => {
+    const { basicColourName } = await import('@/components/Farm/live/live-model')
+    expect(basicColourName('#000000')).toBe('Black')
+    expect(basicColourName('#FFFFFF')).toBe('White')
+    expect(basicColourName('#43AB4A')).toBe('Green')
+    expect(basicColourName('#DF2835')).toBe('Red')
+    expect(basicColourName('#446385')).toBe('Blue')
+    expect(basicColourName('#7A5342')).toBe('Brown')
+    expect(basicColourName('not a colour')).toBeNull()
+  })
+})

@@ -536,3 +536,35 @@ export function swapExtruders(slots: { label: string }[]): number[] {
     return m ? [Number(m[1])] : []
   })
 }
+
+/**
+ * A plain name for a colour with no palette name, e.g. a spool set by hand on the printer as #000000. Rough on
+ * purpose: it only has to tell spools apart at a glance.
+ */
+export function basicColourName(hex: string | null | undefined): string | null {
+  const m = /^#?([0-9a-f]{6})/i.exec(hex?.trim() ?? '')
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const d = max - min
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
+  if (l < 0.12) return 'Black'
+  if (l > 0.92) return 'White'
+  if (s < 0.15) return l < 0.4 ? 'Dark grey' : 'Grey'
+  let h = 0
+  if (max === r) h = ((g - b) / d) % 6
+  else if (max === g) h = (b - r) / d + 2
+  else h = (r - g) / d + 4
+  h = (h * 60 + 360) % 360
+  if (h < 15 || h >= 345) return l > 0.7 ? 'Pink' : 'Red'
+  if (h < 40) return l < 0.45 ? 'Brown' : l > 0.75 ? 'Beige' : 'Orange'
+  if (h < 70) return l > 0.75 ? 'Cream' : 'Yellow'
+  if (h < 170) return 'Green'
+  if (h < 200) return 'Teal'
+  if (h < 255) return 'Blue'
+  if (h < 290) return 'Purple'
+  return 'Pink'
+}
