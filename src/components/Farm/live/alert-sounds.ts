@@ -2,13 +2,14 @@ import { reactive, ref, watch } from 'vue'
 import type { LiveAlert } from './live-model'
 
 /**
- * Sounds for the Live page's alerts. The tones are synthesised (Web Audio), so there are no audio files to ship.
- * Which alerts sound, and when, is decided here; LiveView only hands over the current alerts after each poll.
+ * Sounds for the Live page's alerts: a synthesised tone (Web Audio), then the alert spoken with the browser's
+ * text-to-speech (Web Speech API), so there are no audio files or services. Which alerts are announced, when, and in
+ * what words is decided here; LiveView only hands over the current alerts after each poll.
  */
 
 export type SoundCategory = 'failed' | 'paused' | 'offline' | 'lowUse' | 'warning' | 'finished'
 
-/** Most urgent first: several new alerts in one poll play in this order */
+/** Most urgent first: several new alerts in one poll are spoken in this order, after the first one's tone */
 export const SOUND_CATEGORIES: { key: SoundCategory; label: string }[] = [
   { key: 'failed', label: 'Failed print or printer error' },
   { key: 'paused', label: 'Paused print' },
@@ -114,8 +115,10 @@ export const autoResumeHoldMs = (delaySeconds: number) => delaySeconds * 1000 + 
 /** An alert that flickers away and back within this is the same alert */
 const FORGET_MS = 60_000
 
+const urgency = (a: LiveAlert) => SOUND_CATEGORIES.findIndex((c) => c.key === soundCategory(a))
+
 /**
- * Picks the alerts that are new enough to sound. An alert sounds once, when it first appears (or once it has lasted
+ * Picks the alerts that are new enough to sound, most urgent first. An alert sounds once, when it first appears (or once it has lasted
  * its hold time). Whatever is already there when the page opens stays quiet.
  */
 export function createAlertWatcher() {
@@ -128,8 +131,8 @@ export function createAlertWatcher() {
     now: number,
     /** Seconds until auto-resume acts on this printer's pauses; null when it won't */
     autoResumeDelay: (printerId: number) => number | null = () => null
-  ): SoundCategory[] {
-    const due = new Set<SoundCategory>()
+  ): LiveAlert[] {
+    const due: LiveAlert[] = []
     const present = new Set<string>()
     for (const a of alerts) {
       const category = soundCategory(a)
@@ -148,19 +151,19 @@ export function createAlertWatcher() {
       if (delay !== null) hold = autoResumeHoldMs(delay)
       if (now - entry.since < hold) continue
       entry.sounded = true
-      due.add(category)
+      due.push(a)
     }
     for (const [id, entry] of seen) {
       // One that never sounded is dropped at once, so its hold starts over if it comes back
       if (!present.has(id) && (!entry.sounded || now - entry.last > FORGET_MS)) seen.delete(id)
     }
     primed = true
-    return SOUND_CATEGORIES.map((c) => c.key).filter((k) => due.has(k))
+    return due.sort((a, b) => urgency(a) - urgency(b))
   }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Playing
+// Playing and speaking
 // ---------------------------------------------------------------------------------------------------------------
 
 /** [frequency Hz, start s, length s] */
@@ -181,10 +184,47 @@ function tuneLength(category: SoundCategory) {
   return Math.max(...TUNES[category].notes.map(([, start, length]) => start + length))
 }
 
+/** Longer reasons (error dumps, codes) are left on screen */
+const MAX_SPOKEN_DETAIL = 80
+/** More than this at once is summed up, so the announcements do not run on for minutes */
+const MAX_SPOKEN = 5
+
+/** What is said for an alert */
+export function alertSpeech(a: LiveAlert): string {
+  if (a.id === 'server') return a.title
+  if (a.id === LOW_USE_ID) return `${a.title}. ${a.detail}`
+  if (a.id.endsWith(':offline')) return `${a.printerName} is offline`
+  if (soundCategory(a) === 'finished') return `${a.printerName} has finished printing`
+  const said = `${a.printerName}: ${a.title}`
+  const why = a.kind === 'workflow' ? null : a.detail
+  return why && why.length <= MAX_SPOKEN_DETAIL ? `${said}. ${why}` : said
+}
+
+export function announcements(alerts: LiveAlert[]): string[] {
+  if (alerts.length <= MAX_SPOKEN) return alerts.map(alertSpeech)
+  const more = alerts.length - MAX_SPOKEN + 1
+  return [...alerts.slice(0, MAX_SPOKEN - 1).map(alertSpeech), `And ${more} more alerts`]
+}
+
+/** What the play buttons in the Sound menu say */
+export const SAMPLE_SPEECH: Record<SoundCategory, string> = {
+  failed: 'Printer 1: Printer error',
+  paused: 'Printer 1: Paused',
+  offline: 'Printer 1 is offline',
+  lowUse: 'Low utilisation. 25% printing, below 50%, with work waiting',
+  warning: 'Printer 1: Order warning',
+  finished: 'Printer 1 has finished printing'
+}
+
 export function useAlertPlayer(prefs: SoundPrefs) {
+  const speech = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
   /** True while the browser holds sound back until someone clicks or presses a key on the page */
   const blocked = ref(false)
   let context: AudioContext | null = null
+  /** Announcements take turns, so a tone never sounds over the one still being spoken */
+  let queue = Promise.resolve()
+  /** Goes up on stop(), so that what was waiting its turn is dropped */
+  let generation = 0
 
   function audio() {
     if (typeof AudioContext === 'undefined') return null
@@ -206,31 +246,63 @@ export function useAlertPlayer(prefs: SoundPrefs) {
     )
   }
 
-  function play(categories: SoundCategory[]) {
-    const ctx = audio()
-    if (!ctx || ctx.state !== 'running' || !prefs.volume) return
-    let at = ctx.currentTime + 0.05
-    for (const category of categories) {
-      const { wave, notes } = TUNES[category]
-      // Square waves carry far more energy than sines at the same gain
-      const peak = (prefs.volume / 100) * (wave === 'square' ? 0.25 : 0.6)
-      for (const [frequency, start, length] of notes) {
-        const oscillator = ctx.createOscillator()
-        const gain = ctx.createGain()
-        oscillator.type = wave
-        oscillator.frequency.value = frequency
-        gain.gain.setValueAtTime(0.0001, at + start)
-        gain.gain.exponentialRampToValueAtTime(peak, at + start + 0.02)
-        gain.gain.exponentialRampToValueAtTime(0.0001, at + start + length)
-        oscillator.connect(gain).connect(ctx.destination)
-        oscillator.start(at + start)
-        oscillator.stop(at + start + length)
-      }
-      at += tuneLength(category) + 0.35
+  /** Schedules the category's tone and returns how long it lasts, in seconds */
+  function ring(ctx: AudioContext, category: SoundCategory) {
+    const at = ctx.currentTime + 0.05
+    const { wave, notes } = TUNES[category]
+    // Square waves carry far more energy than sines at the same gain
+    const peak = (prefs.volume / 100) * (wave === 'square' ? 0.25 : 0.6)
+    for (const [frequency, start, length] of notes) {
+      const oscillator = ctx.createOscillator()
+      const gain = ctx.createGain()
+      oscillator.type = wave
+      oscillator.frequency.value = frequency
+      gain.gain.setValueAtTime(0.0001, at + start)
+      gain.gain.exponentialRampToValueAtTime(peak, at + start + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + start + length)
+      oscillator.connect(gain).connect(ctx.destination)
+      oscillator.start(at + start)
+      oscillator.stop(at + start + length)
     }
+    return tuneLength(category) + 0.25
   }
 
-  function close() {
+  /** Resolves when the sentence has been spoken */
+  function say(synth: SpeechSynthesis, sentence: string) {
+    return new Promise<void>((resolve) => {
+      const utterance = new SpeechSynthesisUtterance(sentence)
+      utterance.lang = navigator.language.startsWith('en') ? navigator.language : 'en-US'
+      utterance.volume = prefs.volume / 100
+      // Some browsers lose the end event: never let that hold up the announcements after this one
+      const giveUp = setTimeout(resolve, 5000 + sentence.length * 150)
+      utterance.onend = utterance.onerror = () => {
+        clearTimeout(giveUp)
+        resolve()
+      }
+      synth.speak(utterance)
+    })
+  }
+
+  /** Plays the tone of `category`, then speaks the sentences */
+  function play(category: SoundCategory, sentences: string[]) {
+    const turn = generation
+    queue = queue.then(async () => {
+      const ctx = audio()
+      if (turn !== generation || !ctx || ctx.state !== 'running' || !prefs.volume) return
+      const seconds = ring(ctx, category)
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000))
+      for (const sentence of sentences) {
+        if (turn !== generation || !speech) return
+        await say(speech, sentence)
+      }
+    })
+  }
+
+  /** Cuts off what is playing and drops what is waiting */
+  function stop() {
+    generation++
+    queue = Promise.resolve()
+    speech?.cancel()
     if (context) {
       context.onstatechange = null
       void context.close()
@@ -238,5 +310,5 @@ export function useAlertPlayer(prefs: SoundPrefs) {
     }
   }
 
-  return { blocked, unlock, play, close }
+  return { supported: !!speech, blocked, unlock, play, stop }
 }

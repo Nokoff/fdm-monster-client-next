@@ -19,7 +19,7 @@
     >
       <v-switch
         v-model="prefs.enabled"
-        label="Play a sound for new alerts"
+        label="Play and speak new alerts"
         v-bind="switchProps"
       />
       <div class="lv-menu-label">Volume</div>
@@ -34,7 +34,7 @@
         aria-label="Alert volume"
         @end="emit('test', 'finished')"
       />
-      <div class="lv-menu-label">Sound for</div>
+      <div class="lv-menu-label">Announce</div>
       <div
         v-for="c in SOUND_CATEGORIES"
         :key="c.key"
@@ -50,8 +50,8 @@
           icon="play_arrow"
           size="x-small"
           variant="text"
-          :title="`Play the ${c.label.toLowerCase()} sound`"
-          :aria-label="`Play the ${c.label.toLowerCase()} sound`"
+          :title="`Hear the ${c.label.toLowerCase()} announcement`"
+          :aria-label="`Hear the ${c.label.toLowerCase()} announcement`"
           @click="emit('test', c.key)"
         />
       </div>
@@ -77,7 +77,7 @@
           :menu-props="{ attach }"
         />
       </div>
-      <div class="lv-sound-note">Sounds play while this Live page is open. These settings are remembered in this browser.</div>
+      <div class="lv-sound-note">Alerts sound and are spoken while this Live page is open. These settings are remembered in this browser.</div>
     </v-card>
   </v-menu>
 </template>
@@ -89,6 +89,8 @@ import { SOUND_CATEGORIES, type SoundCategory, type SoundPrefs } from './alert-s
 const props = defineProps<{
   prefs: SoundPrefs
   blocked: boolean
+  /** False where the browser has no text-to-speech */
+  supported: boolean
   /** Where the menu opens while the page is fullscreen */
   attach?: HTMLElement
 }>()
@@ -104,6 +106,7 @@ const MINUTES = [1, 5, 10, 20, 30, 60].map((value) => ({ title: `${value} min`, 
 const switchProps = { color: 'success', density: 'compact', hideDetails: true, inset: true } as const
 
 const title = computed(() => {
+  if (!props.supported) return 'This browser plays the tones but has no text-to-speech'
   if (!props.prefs.enabled) return 'Alert sounds are off'
   if (props.blocked) return 'The browser holds sound back until you click the page'
   return 'Alert sounds are on'

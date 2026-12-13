@@ -23,6 +23,7 @@
       <LiveSoundMenu
         :prefs="soundPrefs"
         :blocked="soundBlocked"
+        :supported="soundSupported"
         :attach="isFullscreen ? rootRef : undefined"
         @test="testSound"
       />
@@ -716,10 +717,13 @@ import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import LiveSoundMenu from './live/LiveSoundMenu.vue'
 import LiveResumeDelay from './live/LiveResumeDelay.vue'
 import {
+  announcements,
   createAlertWatcher,
   lowUseAlert,
   useAlertPlayer,
   useSoundPrefs,
+  soundCategory,
+  SAMPLE_SPEECH,
   type SoundCategory
 } from './live/alert-sounds'
 import {
@@ -1380,7 +1384,13 @@ function trackUtilisation() {
 // ---- Alert sounds -------------------------------------------------------------------------------------------
 
 const soundPrefs = useSoundPrefs()
-const { blocked: soundBlocked, unlock: unlockSound, play, close: closeSound } = useAlertPlayer(soundPrefs)
+const {
+  supported: soundSupported,
+  blocked: soundBlocked,
+  unlock: unlockSound,
+  play,
+  stop: stopSound
+} = useAlertPlayer(soundPrefs)
 const watchAlerts = createAlertWatcher()
 
 /** Seconds until a pause on this printer may be resumed by itself; null when it won't be */
@@ -1394,13 +1404,21 @@ function autoResumeDelay(printerId: number) {
 function soundNewAlerts() {
   // Kept up to date while sound is off too, so switching it on does not replay old alerts
   const due = watchAlerts(allAlerts.value, acks, Date.now(), autoResumeDelay)
-  if (soundPrefs.enabled) play(due.filter((c) => soundPrefs.categories[c]))
+  if (!soundPrefs.enabled) return
+  const wanted = due.filter((a) => soundPrefs.categories[soundCategory(a)!])
+  if (wanted.length) play(soundCategory(wanted[0])!, announcements(wanted))
 }
 
 async function testSound(category: SoundCategory) {
+  stopSound()
   await unlockSound()
-  play([category])
+  play(category, [SAMPLE_SPEECH[category]])
 }
+
+watch(
+  () => soundPrefs.enabled,
+  (on) => on || stopSound()
+)
 
 /** Browsers only allow sound after someone has touched the page */
 function onUserGesture() {
@@ -1871,7 +1889,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.removeEventListener('pointerdown', onUserGesture)
   document.removeEventListener('keydown', onUserGesture)
-  closeSound()
+  stopSound()
   Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
   unitImageRequests.clear()
   Object.values(unitImages).forEach((u) => URL.revokeObjectURL(u))
