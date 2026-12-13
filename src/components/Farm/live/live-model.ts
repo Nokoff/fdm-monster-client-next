@@ -22,8 +22,8 @@ export type DisplayStatus =
 export interface StatusStyle {
   label: string
   icon: string
-  /** Token name: green, blue, amber, teal, red, grey, muted */
-  tone: 'green' | 'blue' | 'amber' | 'teal' | 'red' | 'grey' | 'muted'
+  /** Token name: green, blue, amber, orange, teal, red, grey, muted */
+  tone: 'green' | 'blue' | 'amber' | 'orange' | 'teal' | 'red' | 'grey' | 'muted'
 }
 
 export const STATUS_STYLES: Record<DisplayStatus, StatusStyle> = {
@@ -39,11 +39,33 @@ export const STATUS_STYLES: Record<DisplayStatus, StatusStyle> = {
   unknown: { label: 'Unknown', icon: 'help', tone: 'muted' }
 }
 
-export function turnaroundPriority(status: DisplayStatus, hasWaitingWork: boolean) {
-  if (!hasWaitingWork) return undefined
-  if (status === 'complete') return { tone: 'red', action: 'Clear the bed · work is queued' } as const
+/** The unit a printer takes next: the first one sent to it from the slicer, else its Print next suggestion */
+export interface NextUnit {
+  ref: string
+  orderNumber: string
+  needsSlicing: boolean
+}
+
+/**
+ * What a finished or idle printer needs while work is waiting, and how loudly. Orange, not red, for a finished one:
+ * red stays for faults. With the printer's next unit known, the text says which one, and whether it needs slicing
+ * first; otherwise it counts the units waiting at Ready to Print.
+ */
+export function turnaroundPriority(
+  status: DisplayStatus,
+  hasWaitingWork: boolean,
+  next: NextUnit | null = null,
+  waiting = 0
+) {
+  if (!hasWaitingWork && !next) return undefined
+  const unit = next ? `#${next.orderNumber} ${shortUnit(next.ref)}` : null
+  const backlog = waiting ? `${waiting} waiting at Ready to Print` : 'work is waiting'
+  if (status === 'complete') {
+    return { tone: 'orange', action: `Clear the bed · ${unit ? `next: ${unit}` : backlog}` } as const
+  }
   if (status === 'idle' || status === 'cancelled') {
-    return { tone: 'amber', action: 'Start the next job · work is queued' } as const
+    if (!unit) return { tone: 'amber', action: `Start the next job · ${backlog}` } as const
+    return { tone: 'amber', action: next!.needsSlicing ? `Slice and send ${unit}` : `Start ${unit}` } as const
   }
 }
 
@@ -332,9 +354,41 @@ export function cleanFileName(name: string) {
     .replace(/\.(gcode\.3mf|3mf|gcode|bgcode)$/i, '')
 }
 
-/** A single-colour printer shows only the spool feeding the nozzle, not every AMS tray */
+/**
+ * A single-colour printer shows only the spool feeding the nozzle, not every AMS tray. With none in the nozzle it
+ * shows the loaded trays instead: the AMS feeds any of them by itself, and colour matching counts them all.
+ */
 export function shownSlots(p: LivePrinter): LiveFilamentSlot[] {
-  return p.singleColour ? p.filaments.filter((f) => f.inNozzle) : p.filaments
+  if (!p.singleColour) return p.filaments
+  const inNozzle = p.filaments.filter((f) => f.inNozzle)
+  return inNozzle.length ? inNozzle : p.filaments.filter((f) => f.loaded)
+}
+
+/** Whether a single-colour printer is showing its AMS trays because nothing is in the nozzle */
+export function noSpoolInNozzle(p: LivePrinter) {
+  return p.singleColour && !p.filaments.some((f) => f.inNozzle)
+}
+
+/**
+ * A ship-by date the same way everywhere on the page: "16 Dec", with the year when it is not this year. Overdue is
+ * red, due within two days amber. Dates are calendar days (the website sends YYYY-MM-DD), compared in local time.
+ */
+export function shipByText(value: string | null | undefined, now: number): { text: string; tone: StatusStyle['tone'] | null; title: string } | null {
+  if (!value) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!m) return { text: value, tone: null, title: `Ship by ${value}` }
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((date.getTime() - today.getTime()) / 86_400_000)
+  const text = date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {})
+  })
+  const when =
+    days < 0 ? `${-days} day${days === -1 ? '' : 's'} overdue` : days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
+  return { text, tone: days < 0 ? 'red' : days <= 2 ? 'amber' : null, title: `Ship by ${value} (${when})` }
 }
 
 /** Bed and the nozzle in use; everything else goes in the tooltip */

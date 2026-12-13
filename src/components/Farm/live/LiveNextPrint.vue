@@ -13,7 +13,7 @@
       class="lv-next-row"
     >
       <img
-        v-if="image && !compact"
+        v-if="image && !compact && !blank.has(image)"
         :src="image"
         :alt="name"
         class="lv-next-img is-zoomable"
@@ -22,7 +22,17 @@
         title="Click to enlarge"
         @click="openImage(image, name)"
         @keydown.enter="openImage(image, name)"
+        @load="checkImage"
+        @error="blank.add(image)"
       />
+      <span
+        v-else-if="image && !compact"
+        class="lv-next-img is-empty"
+        title="No model preview"
+      ><v-icon
+        size="20"
+        aria-hidden="true"
+      >view_in_ar</v-icon></span>
       <div class="lv-next-body">
         <div
           class="lv-next-title"
@@ -78,9 +88,11 @@
             class="lv-next-meta"
           >{{ suggestion.colours }} colour{{ suggestion.colours === 1 ? '' : 's' }}</span>
           <span
-            v-if="suggestion.shipBy"
+            v-if="shipBy"
             class="lv-next-meta"
-          >Ship by {{ suggestion.shipBy }}</span>
+            :class="shipBy.tone ? `is-ship tone-${shipBy.tone}` : null"
+            :title="shipBy.title"
+          >Ship by {{ shipBy.text }}</span>
         </div>
       </div>
       <div
@@ -114,13 +126,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import LiveStatusBadge from './LiveStatusBadge.vue'
-import { readinessOf, shortUnit } from './live-model'
-import { useLiveImage } from './live-image'
+import { readinessOf, shipByText, shortUnit } from './live-model'
+import { isEmptyImage, useLiveImage } from './live-image'
 
 const openImage = useLiveImage()
+
+/** Previews that failed to load or show nothing: the placeholder shows instead */
+const blank = reactive(new Set<string>())
+
+function checkImage(ev: Event) {
+  const img = ev.target as HTMLImageElement
+  if (isEmptyImage(img)) blank.add(img.getAttribute('src') ?? '')
+}
 
 const props = defineProps<{
   suggestion: NextPrintSuggestion | null
@@ -130,6 +150,7 @@ const props = defineProps<{
   downloading?: boolean
   /** False for view-only guests: the 3MF stays with people who print */
   canDownload?: boolean
+  now: number
 }>()
 
 const emit = defineEmits<{ download: [] }>()
@@ -142,6 +163,8 @@ const fullTitle = computed(() => {
   const s = props.suggestion
   return s ? [s.customerName, s.ref, s.itemName].filter(Boolean).join(' · ') : ''
 })
+
+const shipBy = computed(() => shipByText(props.suggestion?.shipBy, props.now))
 
 const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestion) : []))
 </script>
@@ -175,6 +198,13 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
   border-radius: 6px;
   background: var(--lv-surface-2);
   border: 1px solid var(--lv-border);
+}
+
+.lv-next-img.is-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lv-text-3);
 }
 
 .lv-next-img.is-zoomable {
@@ -238,6 +268,11 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
   font-size: 0.72rem;
   color: var(--lv-text-2);
   white-space: nowrap;
+}
+
+.lv-next-meta.is-ship {
+  color: var(--lv-tone);
+  font-weight: 600;
 }
 
 .lv-next-actions {

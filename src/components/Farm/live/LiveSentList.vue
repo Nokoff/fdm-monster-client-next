@@ -56,9 +56,11 @@
               class="lv-sent-meta"
             >{{ e.colours }} colour{{ e.colours === 1 ? '' : 's' }}</span>
             <span
-              v-if="e.shipBy"
+              v-if="shipBy(e)"
               class="lv-sent-meta"
-            >Ship by {{ e.shipBy }}</span>
+              :class="shipBy(e)!.tone ? `is-ship tone-${shipBy(e)!.tone}` : null"
+              :title="shipBy(e)!.title"
+            >Ship by {{ shipBy(e)!.text }}</span>
           </div>
         </div>
         <v-btn
@@ -78,7 +80,7 @@
 
 <script setup lang="ts">
 import LiveStatusBadge from './LiveStatusBadge.vue'
-import { shortUnit, startUnitDrag, type ReadyQueueEntry } from './live-model'
+import { shipByText, shortUnit, startUnitDrag, type ReadyQueueEntry } from './live-model'
 import { useLiveImage } from './live-image'
 
 const openImage = useLiveImage()
@@ -92,9 +94,14 @@ const props = defineProps<{
   readonly?: boolean
   /** Ref of the unit being saved */
   busy?: string | null
+  now: number
 }>()
 
 const emit = defineEmits<{ unsend: [ref: string]; 'drag-start': [ref: string]; 'drag-end': [] }>()
+
+function shipBy(e: ReadyQueueEntry) {
+  return shipByText(e.shipBy, props.now)
+}
 
 function onDragStart(e: DragEvent, ref: string) {
   if (!props.draggable) return
@@ -183,6 +190,11 @@ function onDragStart(e: DragEvent, ref: string) {
   font-size: 0.72rem;
   color: var(--lv-text-2);
   white-space: nowrap;
+}
+
+.lv-sent-meta.is-ship {
+  color: var(--lv-tone);
+  font-weight: 600;
 }
 
 .lv-sent.is-compact {

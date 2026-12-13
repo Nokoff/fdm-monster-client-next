@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
+import { noSpoolInNozzle, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+
+// Made-up units and printers only
+
+const next = (needsSlicing: boolean) => ({ ref: 'ORD-0001-2', orderNumber: '0001', needsSlicing })
+
+describe('turnaroundPriority', () => {
+  it('says nothing when no work is waiting and the printer has no next unit', () => {
+    expect(turnaroundPriority('complete', false)).toBeUndefined()
+    expect(turnaroundPriority('idle', false)).toBeUndefined()
+  })
+
+  it('says nothing for a printing printer', () => {
+    expect(turnaroundPriority('printing', true, next(false), 3)).toBeUndefined()
+  })
+
+  it('names the next unit on a finished printer, in orange rather than red', () => {
+    expect(turnaroundPriority('complete', true, next(true), 4)).toEqual({
+      tone: 'orange',
+      action: 'Clear the bed · next: #0001 #2'
+    })
+  })
+
+  it('asks for slicing first when the next unit needs it', () => {
+    expect(turnaroundPriority('idle', true, next(true), 4)).toEqual({ tone: 'amber', action: 'Slice and send #0001 #2' })
+  })
+
+  it('asks to start the next unit when it is ready', () => {
+    expect(turnaroundPriority('cancelled', true, next(false), 4)).toEqual({ tone: 'amber', action: 'Start #0001 #2' })
+  })
+
+  it('counts the units waiting when the printer has no next unit', () => {
+    expect(turnaroundPriority('idle', true, null, 4)?.action).toBe('Start the next job · 4 waiting at Ready to Print')
+    expect(turnaroundPriority('complete', true, null, 0)?.action).toBe('Clear the bed · work is waiting')
+  })
+
+  it('never says "queued", which reads as the farm queue', () => {
+    for (const s of ['complete', 'idle'] as const) {
+      for (const n of [null, next(true), next(false)]) {
+        expect(turnaroundPriority(s, true, n, 2)?.action).not.toMatch(/queued/)
+      }
+    }
+  })
+})
+
+describe('shipByText', () => {
+  // 13 Dec 2026, mid-morning local time
+  const now = new Date(2026, 11, 13, 10, 30).getTime()
+
+  it('shows the day and month this year, with no tone when there is time', () => {
+    expect(shipByText('2026-12-20', now)).toMatchObject({ text: '20 Dec', tone: null })
+  })
+
+  it('adds the year for another year', () => {
+    expect(shipByText('2027-01-02', now)?.text).toBe('2 Jan 2027')
+  })
+
+  it('is amber within two days', () => {
+    expect(shipByText('2026-12-13', now)).toMatchObject({ tone: 'amber', title: 'Ship by 2026-12-13 (today)' })
+    expect(shipByText('2026-12-15', now)?.tone).toBe('amber')
+    expect(shipByText('2026-12-16', now)?.tone).toBeNull()
+  })
+
+  it('is red when overdue', () => {
+    expect(shipByText('2026-12-11', now)).toMatchObject({ tone: 'red', title: 'Ship by 2026-12-11 (2 days overdue)' })
+  })
+
+  it('passes through a value it cannot read, and nothing for no date', () => {
+    expect(shipByText('soon', now)).toMatchObject({ text: 'soon', tone: null })
+    expect(shipByText(null, now)).toBeNull()
+  })
+})
+
+function slot(label: string, over: Partial<LiveFilamentSlot> = {}): LiveFilamentSlot {
+  return {
+    label,
+    color: '#ff0000',
+    type: 'PLA',
+    name: null,
+    loaded: true,
+    active: false,
+    inNozzle: false,
+    remainingPercent: null,
+    ...over
+  }
+}
+
+function printer(singleColour: boolean, filaments: LiveFilamentSlot[]) {
+  return { singleColour, filaments } as LivePrinter
+}
+
+describe('shownSlots', () => {
+  const trays = [slot('AMS 1·1'), slot('AMS 1·2', { loaded: false, color: null }), slot('AMS 1·3')]
+
+  it('shows every slot on a multi-colour printer', () => {
+    expect(shownSlots(printer(false, trays))).toHaveLength(3)
+  })
+
+  it('shows only the spool in the nozzle on a single-colour printer', () => {
+    const p = printer(true, [slot('AMS 1·1'), slot('AMS 1·3', { inNozzle: true })])
+    expect(shownSlots(p).map((s) => s.label)).toEqual(['AMS 1·3'])
+    expect(noSpoolInNozzle(p)).toBe(false)
+  })
+
+  it('falls back to the loaded AMS trays when nothing is in the nozzle', () => {
+    const p = printer(true, trays)
+    expect(shownSlots(p).map((s) => s.label)).toEqual(['AMS 1·1', 'AMS 1·3'])
+    expect(noSpoolInNozzle(p)).toBe(true)
+  })
+})

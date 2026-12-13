@@ -263,10 +263,11 @@
             >{{ shortUnit(u.ref) }}</span>
           </template>
           <span
-            v-if="printer.order.shipBy"
+            v-if="shipBy"
             class="lv-shipby"
-            :title="`Ship by ${printer.order.shipBy}`"
-          ><v-icon size="13" aria-hidden="true">local_shipping</v-icon><span class="lv-word">Ship&nbsp;</span>{{ shipDate }}</span>
+            :class="shipBy.tone ? `tone-${shipBy.tone}` : null"
+            :title="shipBy.title"
+          ><v-icon size="13" aria-hidden="true">local_shipping</v-icon><span class="lv-word">Ship&nbsp;</span>{{ shipBy.text }}</span>
         </div>
 
         <div
@@ -407,6 +408,7 @@
           class="lv-filaments"
           :slots="shownSlots(printer)"
           :single-colour="printer.singleColour"
+          :no-spool-in-nozzle="noSpoolInNozzle(printer)"
           :detailed="density === 'detailed'"
         />
         <button
@@ -429,6 +431,7 @@
       :draggable="!wall && !readonly"
       :readonly="readonly"
       :busy="sentBusy"
+      :now="now"
       @unsend="(ref: string) => emit('unsend', ref)"
       @drag-start="(ref: string) => emit('unit-drag-start', ref)"
       @drag-end="emit('unit-drag-end')"
@@ -442,6 +445,7 @@
       :compact="density === 'compact' || wall"
       :downloading="downloading"
       :can-download="!readonly"
+      :now="now"
       @download="emit('download')"
     />
 
@@ -510,7 +514,9 @@ import {
   displayStatus,
   duration,
   isHeating,
+  noSpoolInNozzle,
   pauseError,
+  shipByText,
   shortUnit,
   shownSlots,
   isUnitDrag,
@@ -531,6 +537,8 @@ const openImage = useLiveImage()
 const props = defineProps<{
   printer: LivePrinter
   hasWaitingWork: boolean
+  /** Units waiting at Ready to Print (Up next), for the turnaround text when this printer has no suggestion */
+  waitingCount?: number
   alerts: LiveAlert[]
   density: LiveDensity
   layout?: 'grid' | 'focus'
@@ -621,21 +629,18 @@ const completion = computed(() => {
     time: clockTime(done)
   }
 })
-const shipDate = computed(() => {
-  const value = props.printer.order?.shipBy
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-})
+const shipBy = computed(() => shipByText(props.printer.order?.shipBy, props.now))
 const status = computed(() => displayStatus(props.printer))
 /** Only opens anything on the narrowest cards; wider ones always show the stats */
 const detailsOpen = ref(false)
 const initializing = computed(
   () => props.printer.layer === 0 && (status.value === 'printing' || status.value === 'heating')
 )
-const turnaround = computed(() => turnaroundPriority(status.value, props.hasWaitingWork))
+/** What this printer takes next: a unit sent to it from the slicer goes first, else its suggestion */
+const nextUnit = computed(() => sent.value[0] ?? props.suggestion ?? null)
+const turnaround = computed(() =>
+  turnaroundPriority(status.value, props.hasWaitingWork, nextUnit.value, props.waitingCount ?? 0)
+)
 const style = computed(() => {
   const base = STATUS_STYLES[status.value]
   return { ...base, tone: turnaround.value?.tone ?? base.tone }
@@ -1122,7 +1127,13 @@ a.lv-order:hover {
 /* Sits at the far end of the order line when there is room, else wraps under it */
 .lv-shipby {
   margin-left: auto;
-  color: var(--lv-amber);
+  color: var(--lv-text-2);
+}
+
+/* Due within two days (amber) or overdue (red); the card's own tone must not leak in, so only the pill's class counts */
+.lv-shipby.tone-amber,
+.lv-shipby.tone-red {
+  color: var(--lv-tone);
 }
 
 .lv-unit {

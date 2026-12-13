@@ -7,7 +7,12 @@
     <span
       v-if="singleColour && !slots.length"
       class="lv-slots-empty"
-    >Single colour · no spool in the nozzle</span>
+    >Single colour · no spool loaded</span>
+    <span
+      v-else-if="noSpoolInNozzle"
+      class="lv-slots-empty"
+      title="Nothing is in the nozzle yet: these are the spools loaded in the AMS, which it feeds by itself"
+    >None in the nozzle · AMS:</span>
     <span
       v-else-if="!slots.length"
       class="lv-slots-empty"
@@ -52,6 +57,8 @@ import type { LiveFilamentSlot } from '@/backend/farm.service'
 defineProps<{
   slots: LiveFilamentSlot[]
   singleColour: boolean
+  /** A single-colour printer with nothing in the nozzle: the slots are its loaded AMS trays */
+  noSpoolInNozzle?: boolean
   detailed?: boolean
 }>()
 

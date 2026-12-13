@@ -28,162 +28,159 @@
       />
 
       <template v-if="!wall">
-        <div
-          class="lv-plr"
-          :class="{ 'is-on': powerLoss.enabled }"
-          :title="powerLossTitle"
+        <!-- The three auto-resume switches share one menu, so the toolbar stays on one line -->
+        <v-menu
+          :close-on-content-click="false"
+          :attach="isFullscreen ? rootRef ?? undefined : undefined"
         >
-          <v-switch
-            :model-value="powerLoss.enabled"
-            :loading="powerLossSaving"
-            :disabled="readonly || !powerLossLoaded || powerLossSaving"
-            color="success"
-            density="compact"
-            hide-details
-            inset
-            aria-label="Auto-resume after power loss"
-            @update:model-value="setPowerLoss(!!$event)"
-          />
-          <span class="lv-plr-label">Auto-resume after power loss</span>
-          <span
-            v-if="powerLoss.events.length"
-            class="lv-plr-last"
-          >· {{ powerLossLast }}</span>
-        </div>
-
-        <div
-          class="lv-plr"
-          :class="{ 'is-on': tangle.enabled }"
-          :title="tangleTitle"
-        >
-          <v-switch
-            :model-value="tangle.enabled"
-            :loading="tangleSaving"
-            :disabled="readonly || !tangleLoaded || tangleSaving"
-            color="success"
-            density="compact"
-            hide-details
-            inset
-            aria-label="Auto-resume false tangle alerts"
-            @update:model-value="setTangle(!!$event)"
-          />
-          <span class="lv-plr-label">Auto-resume tangle alerts</span>
-          <span class="lv-plr-heads">{{ tangleSummary }}</span>
-          <v-menu :close-on-content-click="false">
-            <template #activator="{ props: menu }">
-              <v-btn
-                v-bind="menu"
-                icon="tune"
-                size="x-small"
-                variant="text"
-                title="Choose the toolheads whose tangle alerts are false"
-                aria-label="Choose toolheads for tangle auto-resume"
-              />
-            </template>
-            <v-card
-              class="lv-view-menu"
-              min-width="300"
+          <template #activator="{ props: menu }">
+            <button
+              v-bind="menu"
+              type="button"
+              class="lv-plr lv-auto"
+              :class="{ 'is-on': autoResumeOn > 0 }"
+              :title="autoResumeTitle"
             >
-              <div class="lv-menu-label">Resume tangle pauses on these toolheads</div>
-              <div
-                v-if="!tangle.printers.length"
-                class="lv-tangle-empty"
-              >No Klipper printers</div>
-              <div
-                v-for="tp in tangle.printers"
-                :key="tp.printerId"
-                class="lv-tangle-row"
-              >
-                <span class="lv-tangle-name">{{ tp.name }}</span>
-                <v-btn-toggle
-                  :model-value="tp.extruders"
-                  multiple
-                  density="compact"
-                  variant="outlined"
-                  divided
-                  :disabled="readonly || tangleSaving"
-                  @update:model-value="setTangleHeads(tp.printerId, $event)"
-                >
-                  <v-btn
-                    v-for="n in [0, 1, 2, 3]"
-                    :key="n"
-                    :value="n"
-                    size="small"
-                    :title="`Toolhead ${n + 1} on the printer (T${n}, extruder[${n}])`"
-                  >T{{ n }}</v-btn>
-                </v-btn-toggle>
-              </div>
-              <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
-            </v-card>
-          </v-menu>
-        </div>
-
-        <div
-          class="lv-plr"
-          :class="{ 'is-on': feeder.enabled }"
-          :title="feederTitle"
-        >
-          <v-switch
-            :model-value="feeder.enabled"
-            :loading="feederSaving"
-            :disabled="readonly || !feederLoaded || feederSaving"
-            color="success"
-            density="compact"
-            hide-details
-            inset
-            aria-label="Auto-resume false feeder wheel speed faults"
-            @update:model-value="setFeeder(!!$event)"
-          />
-          <span class="lv-plr-label">Auto-resume feeder faults</span>
-          <span class="lv-plr-heads">{{ feederSummary }}</span>
-          <v-menu :close-on-content-click="false">
-            <template #activator="{ props: menu }">
-              <v-btn
-                v-bind="menu"
-                icon="tune"
-                size="x-small"
-                variant="text"
-                title="Choose the toolheads whose feeder wheel speed faults are false"
-                aria-label="Choose toolheads for feeder fault auto-resume"
+              <v-icon
+                icon="autorenew"
+                size="small"
+                class="lv-ai-icon"
+                aria-hidden="true"
               />
-            </template>
-            <v-card
-              class="lv-view-menu"
-              min-width="300"
-            >
-              <div class="lv-menu-label">Resume feeder fault pauses on these toolheads</div>
-              <div
-                v-if="!feeder.printers.length"
-                class="lv-tangle-empty"
-              >No Klipper printers</div>
-              <div
-                v-for="fp in feeder.printers"
-                :key="fp.printerId"
-                class="lv-tangle-row"
-              >
-                <span class="lv-tangle-name">{{ fp.name }}</span>
-                <v-btn-toggle
-                  :model-value="fp.extruders"
-                  multiple
-                  density="compact"
-                  variant="outlined"
-                  divided
-                  :disabled="readonly || feederSaving"
-                  @update:model-value="setFeederHeads(fp.printerId, $event)"
+              <span class="lv-plr-label">Auto-resume</span>
+              <span class="lv-plr-heads">· {{ autoResumeOn ? `${autoResumeOn} of 3 on` : 'off' }}</span>
+              <v-icon
+                icon="expand_more"
+                size="small"
+                aria-hidden="true"
+              />
+            </button>
+          </template>
+          <v-card
+            class="lv-view-menu lv-auto-menu"
+            min-width="340"
+            max-width="440"
+          >
+            <div class="lv-auto-item">
+                <div
+                  class="lv-auto-head"
+                  :title="powerLossTitle"
                 >
-                  <v-btn
-                    v-for="n in [0, 1, 2, 3]"
-                    :key="n"
-                    :value="n"
-                    size="small"
-                    :title="`Toolhead ${n + 1} on the printer (T${n}, extruder[${n}])`"
-                  >T{{ n }}</v-btn>
-                </v-btn-toggle>
-              </div>
-              <div class="lv-tangle-note">"The feeder detects an abnormal encoder wheel speed during filament loading." Only pauses that come straight after it on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
-            </v-card>
-          </v-menu>
-        </div>
+                  <v-switch
+                    :model-value="powerLoss.enabled"
+                    :loading="powerLossSaving"
+                    :disabled="readonly || !powerLossLoaded || powerLossSaving"
+                    color="success"
+                    density="compact"
+                    hide-details
+                    inset
+                    aria-label="Auto-resume after power loss"
+                    @update:model-value="setPowerLoss(!!$event)"
+                  />
+                  <span class="lv-auto-name">After power loss</span>
+                </div>
+              <div class="lv-tangle-note">Snapmaker U1 / Klipper printers are restarted and their saved print resumed. Waits 20 s first; gives up after 3 restarts.<template v-if="powerLoss.events.length"> Last: {{ powerLossLast }}.</template></div>
+            </div>
+            <div class="lv-auto-item">
+                <div
+                  class="lv-auto-head"
+                  :title="tangleTitle"
+                >
+                  <v-switch
+                    :model-value="tangle.enabled"
+                    :loading="tangleSaving"
+                    :disabled="readonly || !tangleLoaded || tangleSaving"
+                    color="success"
+                    density="compact"
+                    hide-details
+                    inset
+                    aria-label="Auto-resume false tangle alerts"
+                    @update:model-value="setTangle(!!$event)"
+                  />
+                  <span class="lv-auto-name">False tangle alerts</span>
+                </div>
+                <div
+                  v-if="!tangle.printers.length"
+                  class="lv-tangle-empty"
+                >No Klipper printers</div>
+                <div
+                  v-for="hp in tangle.printers"
+                  :key="hp.printerId"
+                  class="lv-tangle-row"
+                >
+                  <span class="lv-tangle-name">{{ hp.name }}</span>
+                  <v-btn-toggle
+                    :model-value="hp.extruders"
+                    multiple
+                    density="compact"
+                    variant="outlined"
+                    divided
+                    :disabled="readonly || tangleSaving"
+                    :aria-label="`Toolheads for tangle auto-resume on ${hp.name}`"
+                    @update:model-value="setTangleHeads(hp.printerId, $event)"
+                  >
+                    <v-btn
+                      v-for="n in [0, 1, 2, 3]"
+                      :key="n"
+                      :value="n"
+                      size="small"
+                      :title="`Toolhead ${n + 1} on the printer (T${n}, extruder[${n}])`"
+                    >T{{ n }}</v-btn>
+                  </v-btn-toggle>
+                </div>
+                <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+            </div>
+            <div class="lv-auto-item">
+                <div
+                  class="lv-auto-head"
+                  :title="feederTitle"
+                >
+                  <v-switch
+                    :model-value="feeder.enabled"
+                    :loading="feederSaving"
+                    :disabled="readonly || !feederLoaded || feederSaving"
+                    color="success"
+                    density="compact"
+                    hide-details
+                    inset
+                    aria-label="Auto-resume false feeder wheel speed faults"
+                    @update:model-value="setFeeder(!!$event)"
+                  />
+                  <span class="lv-auto-name">False feeder wheel speed faults</span>
+                </div>
+                <div
+                  v-if="!feeder.printers.length"
+                  class="lv-tangle-empty"
+                >No Klipper printers</div>
+                <div
+                  v-for="hp in feeder.printers"
+                  :key="hp.printerId"
+                  class="lv-tangle-row"
+                >
+                  <span class="lv-tangle-name">{{ hp.name }}</span>
+                  <v-btn-toggle
+                    :model-value="hp.extruders"
+                    multiple
+                    density="compact"
+                    variant="outlined"
+                    divided
+                    :disabled="readonly || feederSaving"
+                    :aria-label="`Toolheads for feeder fault auto-resume on ${hp.name}`"
+                    @update:model-value="setFeederHeads(hp.printerId, $event)"
+                  >
+                    <v-btn
+                      v-for="n in [0, 1, 2, 3]"
+                      :key="n"
+                      :value="n"
+                      size="small"
+                      :title="`Toolhead ${n + 1} on the printer (T${n}, extruder[${n}])`"
+                    >T{{ n }}</v-btn>
+                  </v-btn-toggle>
+                </div>
+                <div class="lv-tangle-note">"The feeder detects an abnormal encoder wheel speed during filament loading." Only pauses that come straight after it on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+            </div>
+          </v-card>
+        </v-menu>
 
         <div
           v-if="aiPrinters.length"
@@ -403,6 +400,7 @@
       :alerts-by-printer="alertsByPrinter"
       :queue-count="queueCount"
       :has-waiting-work="hasWaitingWork"
+      :waiting-count="upNextEntries.length"
       :now="now"
       :active-filter="wall ? 'all' : prefs.filter"
       @filter="setFilter"
@@ -508,6 +506,7 @@
       :dragging-sent="draggingSent"
       :busy="sendingRef"
       :readonly="readonly"
+      :now="now"
       @download="downloadRef"
       @send="(ref: string, printerId: number) => void markSent(ref, printerId)"
       @unsend="(ref: string) => void markSent(ref, null)"
@@ -675,7 +674,7 @@
     <v-snackbar
       v-model="actionErrorShown"
       color="error"
-      timeout="6000"
+      timeout="10000"
     >{{ actionError }}</v-snackbar>
   </div>
 </template>
@@ -847,6 +846,16 @@ async function setPowerLoss(enabled: boolean) {
     powerLossSaving.value = false
   }
 }
+
+/** How many of the three auto-resume switches are on, and what each does, for the toolbar's one menu button */
+const autoResumeOn = computed(() => [powerLoss.value.enabled, tangle.value.enabled, feeder.value.enabled].filter(Boolean).length)
+const autoResumeTitle = computed(() =>
+  [
+    `Power loss: ${powerLoss.value.enabled ? 'on' : 'off'}`,
+    `Tangle alerts: ${tangle.value.enabled ? 'on' : 'off'} ${tangleSummary.value}`,
+    `Feeder faults: ${feeder.value.enabled ? 'on' : 'off'} ${feederSummary.value}`
+  ].join('\n')
+)
 
 // ---- auto-resume of false filament tangle alerts (farm-wide switch, toolheads per printer) -----------
 const tangle = ref<TangleResumeStatus>({ enabled: false, printers: [], events: [] })
@@ -1633,6 +1642,7 @@ function cardProps(p: LivePrinter) {
   return {
     printer: p,
     hasWaitingWork: hasWaitingWork.value,
+    waitingCount: upNextEntries.value.length,
     alerts: alertsByPrinter.value.get(p.printerId) ?? [],
     now: now.value,
     cameraSrc: cameraSrc(p),
@@ -1737,8 +1747,9 @@ async function togglePause(p: LivePrinter) {
     // Show the new state straight away; the next poll confirms it
     p.state = resume ? 'printing' : 'paused'
     setTimeout(poll, 1500)
-  } catch {
-    showActionError(`Could not ${resume ? 'resume' : 'pause'} ${p.name}`)
+  } catch (error) {
+    const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
+    showActionError(`Could not ${resume ? 'resume' : 'pause'} ${p.name}${reason ? `: ${reason}` : ''}`)
   } finally {
     controlBusy[p.printerId] = false
   }
@@ -1753,9 +1764,15 @@ async function confirmStop() {
   try {
     await PrintersService.stopPrintJob(p.printerId)
     stopTarget.value = null
-  } catch {
+  } catch (error) {
     stopTarget.value = null
-    showActionError(`Stop could not be confirmed for ${p.name}. Check the printer before trying again.`)
+    // The server passes on the printer's own reason when it refuses the stop
+    const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
+    showActionError(
+      reason
+        ? `${p.name}: ${reason}`
+        : `Stop could not be confirmed for ${p.name}. Check the printer before trying again.`
+    )
   } finally {
     stopping.value = false
     setTimeout(poll, 1500)
@@ -1796,6 +1813,7 @@ onUnmounted(() => {
   --lv-green: #3fb950;
   --lv-blue: #58a6ff;
   --lv-amber: #d29922;
+  --lv-orange: #f0883e;
   --lv-teal: #2fb5a8;
   --lv-red: #f85149;
   --lv-grey: #9aa4b0;
@@ -1815,6 +1833,7 @@ onUnmounted(() => {
   --lv-green: #1a7f37;
   --lv-blue: #0969da;
   --lv-amber: #9a6700;
+  --lv-orange: #bc4c00;
   --lv-teal: #0f766e;
   --lv-red: #cf222e;
   --lv-grey: #57606a;
@@ -1843,6 +1862,9 @@ onUnmounted(() => {
 }
 .live-root .tone-amber {
   --lv-tone: var(--lv-amber);
+}
+.live-root .tone-orange {
+  --lv-tone: var(--lv-orange);
 }
 .live-root .tone-teal {
   --lv-tone: var(--lv-teal);
@@ -1992,6 +2014,39 @@ onUnmounted(() => {
 .lv-ai-offline {
   font-size: 0.75rem;
   color: var(--lv-text-2);
+}
+
+.lv-auto {
+  cursor: pointer;
+}
+
+.lv-auto:hover {
+  background: var(--lv-surface-2);
+}
+
+.lv-auto:focus-visible {
+  outline: 2px solid var(--lv-blue);
+}
+
+.lv-auto-item + .lv-auto-item {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lv-border);
+}
+
+.lv-auto-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lv-auto-head :deep(.v-switch) {
+  flex: none;
+}
+
+.lv-auto-name {
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .lv-plr-last {

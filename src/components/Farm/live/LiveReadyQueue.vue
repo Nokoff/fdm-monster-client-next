@@ -66,7 +66,7 @@
         />
         <span class="lv-rq-pos">{{ i + 1 }}</span>
         <img
-          v-if="images[e.ref]"
+          v-if="images[e.ref] && !blank.has(images[e.ref])"
           :src="images[e.ref]"
           :alt="e.itemName ?? e.ref"
           class="lv-rq-img is-zoomable"
@@ -76,19 +76,28 @@
           title="Click to enlarge"
           @click="openImage(images[e.ref], e.itemName ?? e.ref)"
           @keydown.enter="openImage(images[e.ref], e.itemName ?? e.ref)"
+          @load="checkImage"
+          @error="blank.add(images[e.ref])"
         />
         <span
           v-else
           class="lv-rq-img is-empty"
-        />
+          title="No model preview"
+        ><v-icon
+          size="20"
+          aria-hidden="true"
+        >view_in_ar</v-icon></span>
         <div class="lv-rq-body">
           <div
             class="lv-rq-name"
             :title="`${e.customerName} · ${e.ref}${e.itemName ? ` · ${e.itemName}` : ''}`"
           >
             <span class="lv-rq-order">#{{ e.orderNumber }} {{ shortUnit(e.ref) }}</span>
-            <span class="lv-rq-cust">{{ e.customerName }}</span>
           </div>
+          <div
+            class="lv-rq-cust"
+            :title="e.customerName"
+          >{{ e.customerName }}</div>
           <div class="lv-rq-badges">
             <LiveStatusBadge
               v-if="e.express"
@@ -123,6 +132,7 @@
             <span
               v-if="assignedTo[e.ref]"
               class="lv-rq-meta is-next"
+              :title="`Suggested as the next print on ${assignedTo[e.ref]}`"
             >Next on {{ assignedTo[e.ref] }}</span>
             <span
               v-if="bestFor(e.ref) && bestFor(e.ref) !== assignedTo[e.ref]"
@@ -146,9 +156,11 @@
               class="lv-rq-meta"
             >{{ e.colours }} colour{{ e.colours === 1 ? '' : 's' }}</span>
             <span
-              v-if="e.shipBy"
+              v-if="shipBy(e)"
               class="lv-rq-meta"
-            >Ship by {{ e.shipBy }}</span>
+              :class="shipBy(e)!.tone ? `is-ship tone-${shipBy(e)!.tone}` : null"
+              :title="shipBy(e)!.title"
+            >Ship by {{ shipBy(e)!.text }}</span>
           </div>
         </div>
         <div
@@ -278,12 +290,13 @@ import LiveStatusBadge from './LiveStatusBadge.vue'
 import {
   fileStateText,
   isUnitDrag,
+  shipByText,
   shortUnit,
   startUnitDrag,
   UNIT_DRAG_TYPE,
   type ReadyQueueEntry
 } from './live-model'
-import { useLiveImage } from './live-image'
+import { isEmptyImage, useLiveImage } from './live-image'
 
 const openImage = useLiveImage()
 
@@ -305,6 +318,7 @@ const props = defineProps<{
   busy?: string | null
   /** View only (a guest): no dragging, Suggest or download */
   readonly?: boolean
+  now: number
 }>()
 
 const noControls = computed(() => !!props.wall || !!props.readonly)
@@ -316,6 +330,18 @@ const emit = defineEmits<{
   'drag-start': [ref: string]
   'drag-end': []
 }>()
+
+function shipBy(e: ReadyQueueEntry) {
+  return shipByText(e.shipBy, props.now)
+}
+
+/** Previews that failed to load or show nothing: the placeholder shows instead */
+const blank = reactive(new Set<string>())
+
+function checkImage(ev: Event) {
+  const img = ev.target as HTMLImageElement
+  if (isEmptyImage(img)) blank.add(img.getAttribute('src') ?? '')
+}
 
 /** A print-fix unit has no file to send from the slicer yet, so it cannot be dropped on a printer */
 function canDrag(entry: ReadyQueueEntry) {
@@ -437,7 +463,8 @@ const limit = computed(() => (props.wall ? 8 : 10))
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  /* auto-fit: a short list stretches across the width instead of leaving empty columns */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
   gap: 6px 12px;
 }
 
@@ -537,6 +564,13 @@ const limit = computed(() => (props.wall ? 8 : 10))
   border: 1px solid var(--lv-border);
 }
 
+.lv-rq-img.is-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lv-text-3);
+}
+
 .lv-rq-img.is-zoomable {
   cursor: zoom-in;
 }
@@ -559,8 +593,11 @@ const limit = computed(() => (props.wall ? 8 : 10))
 }
 
 .lv-rq-cust {
-  margin-left: 6px;
+  font-size: 0.8rem;
   color: var(--lv-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lv-rq-badges {
@@ -583,9 +620,18 @@ const limit = computed(() => (props.wall ? 8 : 10))
 }
 
 .lv-rq-meta {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.72rem;
   color: var(--lv-text-2);
   white-space: nowrap;
+}
+
+.lv-rq-meta.is-ship {
+  color: var(--lv-tone);
+  font-weight: 600;
 }
 
 .lv-rq-meta.is-route {

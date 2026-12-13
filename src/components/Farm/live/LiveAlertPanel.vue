@@ -1,20 +1,28 @@
 <template>
   <section
     class="lv-alerts"
-    :class="{ 'is-calm': !open.length }"
+    :class="{ 'is-calm': onlyInfo }"
     aria-label="Alerts"
   >
     <header class="lv-alerts-head">
-      <span
-        v-if="!open.length && !acked.length"
-        class="lv-alerts-ok tone-green"
-      >
-        <v-icon
-          size="18"
-          aria-hidden="true"
-        >check_circle</v-icon>
-        No alerts: every printer is fine
-      </span>
+      <template v-if="onlyInfo">
+        <span class="lv-alerts-ok tone-green">
+          <v-icon
+            size="18"
+            aria-hidden="true"
+          >check_circle</v-icon>
+          No alerts: every printer is fine
+        </span>
+        <!-- Info (mostly "Finished") already shows on the cards: a quiet link, not a count of alerts -->
+        <v-btn
+          v-if="open.length && !wall"
+          size="small"
+          variant="text"
+          :append-icon="expanded ? 'expand_less' : 'expand_more'"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+        >{{ infoText }}</v-btn>
+      </template>
       <template v-else>
         <span class="lv-alerts-title">Alerts</span>
         <span
@@ -35,7 +43,7 @@
       </template>
       <v-spacer />
       <v-btn
-        v-if="hiddenCount > 0 || expanded"
+        v-if="!onlyInfo && (hiddenCount > 0 || expanded)"
         size="small"
         variant="text"
         :append-icon="expanded ? 'expand_less' : 'expand_more'"
@@ -168,6 +176,13 @@ const collapsed = computed(() => {
 const shown = computed(() => {
   if (props.wall) return open.value.filter((a) => a.severity !== 'info')
   return expanded.value ? [...open.value, ...acked.value] : collapsed.value
+})
+/** Nothing that needs someone: no warnings or critical alerts open, none acknowledged */
+const onlyInfo = computed(() => !acked.value.length && open.value.every((a) => a.severity === 'info'))
+const infoText = computed(() => {
+  const n = open.value.length
+  const finished = open.value.every((a) => a.title === 'Finished')
+  return `${n} ${finished ? 'finished' : 'info'}`
 })
 const hiddenCount = computed(() => open.value.length + acked.value.length - collapsed.value.length)
 </script>
