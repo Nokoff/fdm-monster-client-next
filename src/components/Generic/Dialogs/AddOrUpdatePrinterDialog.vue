@@ -95,6 +95,17 @@
               </v-col>
             </v-row>
 
+            <v-combobox
+              :model-value="printerModel"
+              :items="printerModelSuggestions"
+              class="ma-1"
+              hint="Shown in brackets after the name; pool jobs are matched against it"
+              label="Printer model"
+              persistent-hint
+              placeholder="e.g. Bambu Lab P1S"
+              @update:model-value="(v) => (printerModel = v ?? '')"
+            />
+
             <v-text-field
               v-model="formData.printerURL"
               class="ma-1"
@@ -256,7 +267,9 @@ import {
   OctoPrintType,
   PrusaLinkType,
   BambuType,
+  printerModelSuggestions,
 } from "@/shared/printer-types.constants";
+import { FarmService } from "@/backend/farm.service";
 import PrinterChecksPanel from "@/components/Generic/Dialogs/PrinterChecksPanel.vue";
 import { useFloorStore } from "@/store/floor.store";
 import { captureException } from "@sentry/vue";
@@ -279,6 +292,9 @@ const formData = ref(getDefaultCreatePrinter());
 const duplicatingPrinter = ref(false);
 const isDuplicating = ref(false);
 const duplicatedFromName = ref<string | null>(null);
+// The model is kept with the farm settings, not with the printer's connection details
+const printerModel = ref("");
+const savedPrinterModel = ref("");
 
 const serviceTypes = computed(() => {
   if (featureStore.hasFeature("multiplePrinterServices")) {
@@ -359,6 +375,30 @@ async function onDialogOpened() {
   const printer = printersStore.printer(printerId.value) as CreatePrinter;
   if (printer) {
     formData.value = PrintersService.convertPrinterToCreateForm(printer);
+  }
+  await loadPrinterModel(printerId.value);
+}
+
+async function loadPrinterModel(id: number) {
+  try {
+    const farm = await FarmService.listPrinters();
+    // Closed or switched to another printer while loading
+    if (printerId.value !== id) return;
+    savedPrinterModel.value = farm.find((p) => p.printerId === id)?.printerModel ?? "";
+    printerModel.value ||= savedPrinterModel.value;
+  } catch (e) {
+    console.warn("Could not load the printer model", e);
+  }
+}
+
+async function savePrinterModel(id: number) {
+  const model = printerModel.value.trim();
+  if (model === savedPrinterModel.value) return;
+  try {
+    await FarmService.updatePrinter(id, { printerModel: model || null });
+  } catch (e) {
+    captureException(e);
+    snackbar.error("Printer model not saved", (e as Error).message);
   }
 }
 
@@ -490,8 +530,10 @@ async function submit() {
   try {
     if (isUpdating.value) {
       await updatePrinter(createdPrinter);
+      await savePrinterModel(createdPrinter.id!);
     } else {
       const printer = await createPrinter(createdPrinter);
+      await savePrinterModel(printer.id);
 
       try {
         const dialogContext = dialog.context();
@@ -541,6 +583,7 @@ function duplicatePrinter() {
   duplicatedFromName.value = formData.value.name || null;
   formData.value.name = "";
   delete formData.value.id;
+  savedPrinterModel.value = "";
   isDuplicating.value = true;
   duplicatingPrinter.value = false;
 }
@@ -560,6 +603,8 @@ function closeDialog() {
   duplicatedFromName.value = null;
   testPrinterStore.clearEvents();
   resetForm();
+  printerModel.value = "";
+  savedPrinterModel.value = "";
   copyPasteConnectionString.value = "";
 }
 </script>

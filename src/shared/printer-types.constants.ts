@@ -69,3 +69,6 @@ export const PRINTER_TYPES = [
   { name: getPrinterTypeName(PrusaLinkType), value: PrusaLinkType },
   { name: getPrinterTypeName(BambuType), value: BambuType }
 ] as const
+
+/** Offered when typing a printer's model; matched against the model in the sliced file */
+export const printerModelSuggestions = ['Bambu Lab P1S', 'Bambu Lab P1P', 'Bambu Lab A1', 'Bambu Lab X1 Carbon', 'Snapmaker U1']

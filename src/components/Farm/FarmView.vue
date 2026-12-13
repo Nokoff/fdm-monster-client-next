@@ -110,7 +110,7 @@
 
             <v-combobox
               :model-value="printer.printerModel ?? ''"
-              :items="modelSuggestions"
+              :items="printerModelSuggestions"
               label="Accepts pool jobs sliced for"
               placeholder="e.g. Bambu Lab P1S"
               density="compact"
@@ -282,6 +282,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { FarmPoolJob, FarmPrinterSettings, FarmPrinterStatus, FarmService } from '@/backend/farm.service'
+import { printerModelSuggestions } from '@/shared/printer-types.constants'
 import { FileMetadata, FileStorageService } from '@/backend/file-storage.service'
 import { useSnackbar } from '@/shared/snackbar.composable'
 
@@ -297,7 +298,6 @@ let refreshTimer: ReturnType<typeof setInterval> | undefined
 const modelTimers = new Map<number, ReturnType<typeof setTimeout>>()
 const colourTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-const modelSuggestions = ['Bambu Lab P1S', 'Bambu Lab P1P', 'Bambu Lab A1', 'Bambu Lab X1 Carbon', 'Snapmaker U1']
 
 const fileOptions = computed(() =>
   files.value.map((f) => ({
