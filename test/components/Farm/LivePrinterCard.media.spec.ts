@@ -123,3 +123,41 @@ describe('LivePrinterCard next-print overlay', () => {
     expect(wrapper.get('.lv-idle').text()).toBe('Available for a job')
   })
 })
+
+describe('LivePrinterCard printing label', () => {
+  const fileName = '0007 - 1. Sample. FINAL_PLA_1h00m.gcode'
+
+  function labelFor(order: object | null) {
+    const wrapper = shallowMount(LivePrinterCard, {
+      props: {
+        printer: { ...printer, fileName, order } as unknown as LivePrinter,
+        hasWaitingWork: false,
+        alerts: [],
+        density: 'standard',
+        now: 0,
+        cameraSrc: 'camera.jpg',
+        cameraFailed: false,
+        nextPrintsAvailable: false,
+        suggestion: null,
+        busy: false,
+        downloading: false,
+        canViewPrinter: true
+      },
+      global: { plugins: [createVuetify()] }
+    })
+    return wrapper.get('.lv-file-name')
+  }
+
+  it('shows the base engraving, with the file name in the tooltip', () => {
+    const units = [{ ref: 'ORD-0007-1', engraving: 'Sample Name', personalisation: null }]
+    const label = labelFor({ orderNumber: '0007', customerName: 'Sample Customer', units })
+    expect(label.text()).toBe('Sample Name')
+    expect(label.attributes('title')).toBe(`Sample Name\n${fileName}`)
+  })
+
+  it('shows the file name when no order matched', () => {
+    const label = labelFor(null)
+    expect(label.text()).toBe('0007 - 1. Sample. FINAL_PLA_1h00m')
+    expect(label.attributes('title')).toBe(fileName)
+  })
+})

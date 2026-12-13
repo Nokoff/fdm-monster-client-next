@@ -318,10 +318,12 @@
             @click="openImage(thumbnail, previewTitle)"
             @keydown.enter="openImage(thumbnail, previewTitle)"
           />
+          <!-- The base engraving names the figurine far better than the file does: the file is in the tooltip -->
           <span
             class="lv-file-name"
-            :title="printer.fileName"
-          >{{ cleanFileName(printer.fileName) }}</span>
+            :class="{ 'is-named': shortRef }"
+            :title="shortRef ? `${shortRef}\n${printer.fileName}` : printer.fileName"
+          >{{ shortRef ?? cleanFileName(printer.fileName) }}</span>
         </div>
 
         <!-- Running or paused job: percentage and time left lead -->
@@ -555,6 +557,7 @@ import {
   isHeating,
   noSpoolInNozzle,
   pauseError,
+  printingName,
   readinessOf,
   shipByText,
   shortUnit,
@@ -660,7 +663,10 @@ watch(
   }
 )
 
-const previewTitle = computed(() => (props.printer.fileName ? cleanFileName(props.printer.fileName) : `${props.printer.name} model preview`))
+const shortRef = computed(() => printingName(props.printer.order))
+const previewTitle = computed(() =>
+  props.printer.fileName ? (shortRef.value ?? cleanFileName(props.printer.fileName)) : `${props.printer.name} model preview`
+)
 
 const layout = computed(() => props.layout ?? 'grid')
 const standardCard = computed(() => props.density === 'standard' && layout.value === 'grid' && !props.wall)
@@ -1272,6 +1278,12 @@ a.lv-unit {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.lv-file-name.is-named {
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--lv-text);
 }
 
 .lv-headline {

@@ -226,6 +226,9 @@ export interface FileOrderMatch {
   units: {
     ref: string
     itemName: string | null
+    shortName?: string | null
+    /** The text for the figurine's base, which usually names it */
+    engraving?: string | null
     stage: string
     personalisation: Record<string, unknown> | null
     operationsUrl: string | null

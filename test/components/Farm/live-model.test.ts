@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
-import { noSpoolInNozzle, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import type { FileOrderMatch } from '@/backend/heartfelt.service'
+import { noSpoolInNozzle, printingName, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -128,5 +129,20 @@ describe('basicColourName', () => {
     expect(basicColourName('#446385')).toBe('Blue')
     expect(basicColourName('#7A5342')).toBe('Brown')
     expect(basicColourName('not a colour')).toBeNull()
+  })
+})
+
+describe('printingName', () => {
+  const order = (...units: object[]) => ({ units }) as unknown as FileOrderMatch
+
+  it('names a print after its base engravings, else the product', () => {
+    expect(printingName(order({ engraving: 'Coach Sam', shortName: 'Bobblehead' }))).toBe('Coach Sam')
+    expect(printingName(order({ engraving: null, shortName: null, itemName: 'My Bestie' }))).toBe('My Bestie')
+    expect(printingName(order({ engraving: 'Sam' }, { engraving: 'Alex' }, { engraving: 'Sam' }))).toBe('Sam · Alex')
+  })
+
+  it('leaves the file name to do when no unit matched', () => {
+    expect(printingName(null)).toBeNull()
+    expect(printingName(order())).toBeNull()
   })
 })

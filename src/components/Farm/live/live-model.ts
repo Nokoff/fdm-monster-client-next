@@ -1,5 +1,5 @@
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
-import type { HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion } from '@/backend/heartfelt.service'
+import type { FileOrderMatch, HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion } from '@/backend/heartfelt.service'
 
 /**
  * Display logic for the Live page, kept apart from the components so the cards, the overview strip and the alert
@@ -352,6 +352,15 @@ export function cleanFileName(name: string) {
     .split('/')
     .pop()!
     .replace(/\.(gcode\.3mf|3mf|gcode|bgcode)$/i, '')
+}
+
+/**
+ * A short name for what a printer is printing: the base engraving of its unit (or units), else the product.
+ * Null when the file matches no unit, so the file name has to do.
+ */
+export function printingName(order: FileOrderMatch | null | undefined): string | null {
+  const names = (order?.units ?? []).map((u) => u.engraving || u.shortName || u.itemName).filter(Boolean)
+  return [...new Set(names)].join(' · ') || null
 }
 
 /**
