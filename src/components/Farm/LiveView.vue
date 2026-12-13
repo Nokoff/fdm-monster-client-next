@@ -758,6 +758,8 @@ const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
 const pollError = ref<string | null>(null)
 const lastOkAt = ref<number | null>(null)
+/** When the first poll of the current run of failures started */
+const failingSince = ref<number | null>(null)
 const now = ref(Date.now())
 const tick = ref(Date.now())
 const prefs = useLivePrefs()
@@ -1021,6 +1023,8 @@ function setAiChecks(p: AiDetectionPrinter, checks: AiCheck[] | null) {
 
 /** A poll that takes longer than this is given up on, so one hung request can't freeze the page */
 const POLL_TIMEOUT_MS = 15_000
+/** One slow or missed poll is normal on a busy server: the alert waits until polls have failed for this long */
+const SERVER_ALERT_AFTER_MS = 30_000
 let polling = false
 
 async function poll() {
@@ -1032,9 +1036,11 @@ async function poll() {
     try {
       printers.value = await FarmService.listLive(POLL_TIMEOUT_MS)
       pollError.value = null
+      failingSince.value = null
       lastOkAt.value = Date.now()
     } catch (e) {
       console.warn('[LiveView] poll failed', e)
+      failingSince.value ??= startedAt
       // The HTTP client hides timeouts behind a generic message, so tell them apart by how long it took
       pollError.value = Date.now() - startedAt >= POLL_TIMEOUT_MS - 500 ? 'Server too slow to answer' : 'Server not reachable'
       soundNewAlerts()
@@ -1089,6 +1095,13 @@ async function updateThumbnail(p: LivePrinter) {
   }
 }
 
+/** The poll error, once it has lasted long enough to report. With no data to show at all, at once. */
+const serverOutage = computed(() => {
+  if (!lastOkAt.value) return pollError.value
+  if (failingSince.value === null) return null
+  return tick.value - failingSince.value >= SERVER_ALERT_AFTER_MS ? pollError.value : null
+})
+
 /** Data age: live, delayed (a poll or two missed) or stale (server unreachable or long silent) */
 const freshness = computed(() => {
   if (!lastOkAt.value) {
@@ -1096,11 +1109,11 @@ const freshness = computed(() => {
   }
   const age = Math.max(0, Math.round((tick.value - lastOkAt.value) / 1000))
   const at = clockTime(lastOkAt.value)
-  if (pollError.value || age > 30) {
+  if (serverOutage.value || age > 45) {
     return {
       state: 'stale',
       label: `Stale · last update ${at}`,
-      title: `${pollError.value ?? 'No update'} since ${at}: what you see may be out of date`
+      title: `${serverOutage.value ?? 'No update'} since ${at}: what you see may be out of date`
     }
   }
   if (age > 12) return { state: 'delayed', label: `Delayed · ${age}s ago`, title: `Last update ${at}` }
@@ -1279,7 +1292,7 @@ const alertsByPrinter = computed(() => new Map(printers.value.map((p) => [p.prin
 const allAlerts = computed<LiveAlert[]>(() => {
   const list = [...alertsByPrinter.value.values()].flat()
   if (lowUseShown.value !== null) list.unshift(lowUseAlert(lowUseShown.value, soundPrefs.lowUseBelow))
-  if (pollError.value) {
+  if (serverOutage.value) {
     list.unshift({
       id: 'server',
       severity: 'critical',
@@ -1288,7 +1301,7 @@ const allAlerts = computed<LiveAlert[]>(() => {
       printerName: 'Server',
       orderNumber: null,
       unit: null,
-      title: pollError.value,
+      title: serverOutage.value,
       detail: lastOkAt.value ? `Showing data from ${clockTime(lastOkAt.value)}` : null,
       action: 'Check the print farm server is running and reachable',
       url: null

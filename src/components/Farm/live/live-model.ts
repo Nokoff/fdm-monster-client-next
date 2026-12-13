@@ -297,7 +297,7 @@ export function worstSeverity(alerts: LiveAlert[]): AlertSeverity | null {
 // Next print readiness (only what the website integration actually tells us)
 // ---------------------------------------------------------------------------------------------------------------
 
-export type Readiness = 'ready' | 'needs_slicing' | 'filament_changes' | 'colours_unknown'
+export type Readiness = 'ready' | 'filament_changes' | 'colours_unknown'
 
 export interface ReadinessBadge {
   key: Readiness
@@ -308,7 +308,6 @@ export interface ReadinessBadge {
 
 export function readinessOf(s: NextPrintSuggestion): ReadinessBadge[] {
   const out: ReadinessBadge[] = []
-  if (s.needsSlicing) out.push({ key: 'needs_slicing', label: 'Needs slicing', tone: 'amber', icon: 'layers' })
   if (s.missing.length) {
     out.push({
       key: 'filament_changes',
@@ -318,7 +317,8 @@ export function readinessOf(s: NextPrintSuggestion): ReadinessBadge[] {
     })
   }
   if (!s.colours && !s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
-  if (!out.length) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
+  // An unsliced file can't print yet, so it is never called ready
+  if (!out.length && !s.needsSlicing) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
   return out
 }
 
@@ -417,6 +417,9 @@ export interface ReadyQueueEntry {
   orderNumber: string
   customerName: string
   itemName: string | null
+  shortName: string | null
+  /** The text for the figurine's base, which usually names it */
+  engraving: string | null
   shipBy: string | null
   express: boolean
   operationsUrl: string | null
@@ -474,6 +477,8 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         orderNumber: o.number,
         customerName: o.customerName,
         itemName: u.itemName,
+        shortName: u.shortName ?? null,
+        engraving: u.engraving ?? null,
         shipBy: o.shipBy,
         express: o.priority === 'express',
         operationsUrl: u.operationsUrl,

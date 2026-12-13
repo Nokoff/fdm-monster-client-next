@@ -1,0 +1,288 @@
+<template>
+  <!-- What a finished or idle printer needs, over its camera: the picture and base engraving of the next print -->
+  <div
+    class="lv-todo"
+    :class="`tone-${tone}`"
+  >
+    <template v-if="image && !blank.has(image)">
+      <img
+        :src="image"
+        :alt="name ?? ''"
+        class="lv-todo-img"
+        role="button"
+        tabindex="0"
+        title="Click to enlarge"
+        @click="openImage(image, name ?? '')"
+        @keydown.enter="openImage(image, name ?? '')"
+        @load="checkImage"
+        @error="blank.add(image)"
+      />
+    </template>
+    <span
+      v-else-if="name"
+      class="lv-todo-img is-empty"
+      title="No model preview"
+    ><v-icon
+      size="24"
+      aria-hidden="true"
+    >view_in_ar</v-icon></span>
+
+    <div class="lv-todo-body">
+      <div class="lv-todo-action">{{ action }}</div>
+      <div
+        v-if="name"
+        class="lv-todo-name"
+        :title="fullTitle"
+      >{{ name }}</div>
+      <div
+        v-if="detail || badges.length || swatches.length || shipBy"
+        class="lv-todo-meta"
+      >
+        <span
+          v-if="detail"
+          class="lv-todo-detail"
+          :title="fullTitle"
+        >{{ detail }}</span>
+        <span
+          v-for="b in badges"
+          :key="b.key"
+          class="lv-todo-badge"
+          :class="`tone-${b.tone}`"
+        ><v-icon size="12" aria-hidden="true">{{ b.icon }}</v-icon>{{ b.label }}</span>
+        <span
+          v-for="m in swatches"
+          :key="m.color"
+          class="lv-todo-swatch"
+          role="img"
+          :style="{ background: m.color }"
+          :title="`Load ${[m.paletteName, m.type, m.color].filter(Boolean).join(' · ')}`"
+          :aria-label="`Needs ${m.paletteName ?? m.color}`"
+        />
+        <span
+          v-if="shipBy"
+          class="lv-todo-ship"
+          :class="shipBy.tone ? `tone-${shipBy.tone}` : null"
+          :title="shipBy.title"
+        >Ship {{ shipBy.text }}</span>
+      </div>
+    </div>
+
+    <div
+      v-if="operationsUrl || canDownload"
+      class="lv-todo-actions"
+    >
+      <v-btn
+        v-if="operationsUrl"
+        :href="operationsUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        size="x-small"
+        variant="text"
+        icon="open_in_new"
+        title="Open this unit on the website (needs a website sign-in)"
+        aria-label="Open this unit on the website"
+      />
+      <v-btn
+        v-if="canDownload"
+        size="x-small"
+        variant="text"
+        icon="download"
+        :loading="downloading"
+        title="Download the 3MF print file"
+        aria-label="Download the 3MF print file"
+        @click="emit('download')"
+      />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { reactive } from 'vue'
+import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
+import type { ReadinessBadge, StatusStyle } from './live-model'
+import { isEmptyImage, useLiveImage } from './live-image'
+
+defineProps<{
+  /** "Clear the bed and print this" */
+  action: string
+  tone: StatusStyle['tone']
+  /** The base engraving, else the product; none when nothing is matched to this printer */
+  name?: string | null
+  detail?: string
+  fullTitle?: string
+  image?: string
+  badges: ReadinessBadge[]
+  swatches: NextPrintSuggestion['missing']
+  shipBy: { text: string; tone: StatusStyle['tone'] | null; title: string } | null
+  operationsUrl?: string | null
+  canDownload?: boolean
+  downloading?: boolean
+}>()
+
+const emit = defineEmits<{ download: [] }>()
+
+const openImage = useLiveImage()
+
+/** Previews that failed to load or show nothing: the placeholder shows instead */
+const blank = reactive(new Set<string>())
+
+function checkImage(ev: Event) {
+  const img = ev.target as HTMLImageElement
+  if (isEmptyImage(img)) blank.add(img.getAttribute('src') ?? '')
+}
+</script>
+
+<style scoped>
+/* Along the bottom of the camera, so the bed above it stays in view */
+.lv-todo {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--lv-tone) 75%, transparent);
+  border-left-width: 4px;
+  background: rgba(11, 13, 16, 0.84);
+  color: #fff;
+}
+
+.lv-todo-img {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  cursor: zoom-in;
+}
+
+.lv-todo-img.is-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: default;
+}
+
+.lv-todo-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.lv-todo-action {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--lv-tone) 60%, #fff);
+}
+
+/* The base engraving names the figurine: up to two lines, so it is read rather than cut off */
+.lv-todo-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.lv-todo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.lv-todo-detail {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-todo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--lv-tone) 60%, #fff);
+}
+
+.lv-todo-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.lv-todo-ship {
+  white-space: nowrap;
+}
+
+.lv-todo-ship.tone-amber,
+.lv-todo-ship.tone-red {
+  font-weight: 700;
+  color: color-mix(in srgb, var(--lv-tone) 60%, #fff);
+}
+
+.lv-todo-actions {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+@container lvmedia (max-width: 359.98px) {
+  .lv-todo {
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .lv-todo-img {
+    width: 44px;
+    height: 44px;
+  }
+
+  .lv-todo-action {
+    font-size: 0.62rem;
+  }
+
+  .lv-todo-name {
+    font-size: 0.85rem;
+  }
+
+  .lv-todo-meta {
+    font-size: 0.66rem;
+  }
+
+  .lv-todo-detail {
+    display: none;
+  }
+}
+
+@container lvmedia (max-width: 279.98px) {
+  .lv-todo-img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .lv-todo-meta {
+    display: none;
+  }
+}
+</style>

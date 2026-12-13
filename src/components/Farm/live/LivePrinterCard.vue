@@ -153,7 +153,10 @@
       </div>
 
       <!-- Camera or model preview with status overlays -->
-      <div class="lv-media">
+      <div
+        class="lv-media"
+        :class="{ 'has-todo': todo }"
+      >
         <img
           v-if="cameraSrc && !cameraFailed"
           :src="cameraSrc"
@@ -231,6 +234,14 @@
           v-else-if="initializing"
           class="lv-initializing"
         >Initializing</div>
+
+        <LiveNextOverlay
+          v-if="todo"
+          v-bind="todo"
+          :can-download="!readonly && todo.canDownload"
+          :downloading="downloading"
+          @download="emit('download')"
+        />
       </div>
 
       <!-- Print info -->
@@ -320,7 +331,7 @@
           </div>
         </template>
         <div
-          v-else
+          v-else-if="!todo"
           class="lv-idle"
         >{{ idleText }}</div>
 
@@ -507,6 +518,7 @@ import { getPrinterTypeName } from '@/shared/printer-types.constants'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveFilamentSlots from './LiveFilamentSlots.vue'
 import LiveNextPrint from './LiveNextPrint.vue'
+import LiveNextOverlay from './LiveNextOverlay.vue'
 import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
@@ -516,6 +528,7 @@ import {
   isHeating,
   noSpoolInNozzle,
   pauseError,
+  readinessOf,
   shipByText,
   shortUnit,
   shownSlots,
@@ -720,12 +733,51 @@ const idleText = computed(() => {
   }
 })
 
+/**
+ * A finished or idle printer says what to do over its camera: the next print's picture and base engraving. It
+ * takes the place of the text under the camera and of the Print next row.
+ */
+const todo = computed(() => {
+  const finished = status.value === 'complete'
+  if (!finished && status.value !== 'idle') return null
+  const sentUnit = sent.value[0]
+  const s = sentUnit ? null : props.suggestion
+  const unit = sentUnit ?? s
+  const tone = style.value.tone
+  const compact = props.density === 'compact' || !!props.wall
+  if (!unit) {
+    // Nothing matched to this printer: only the instruction, and none for an idle one with no work waiting
+    const action = turnaround.value?.action ?? (finished ? 'Clear the bed' : null)
+    return action ? { action, tone, badges: [], swatches: [], shipBy: null, canDownload: false } : null
+  }
+  const verb = unit.needsSlicing ? 'slice and send this' : 'print this'
+  const product = unit.shortName || unit.itemName || ''
+  const name = unit.engraving || product || unit.ref
+  return {
+    action: finished ? `Clear the bed ${unit.needsSlicing ? 'then' : 'and'} ${verb}` : verb[0].toUpperCase() + verb.slice(1),
+    tone,
+    name,
+    detail: [`#${unit.orderNumber} ${shortUnit(unit.ref)}`, name === product ? '' : product].filter(Boolean).join(' · '),
+    fullTitle: [unit.customerName, unit.ref, unit.itemName].filter(Boolean).join(' · '),
+    image: sentUnit ? sentImages.value[sentUnit.ref] || undefined : props.suggestionImage,
+    badges: s ? readinessOf(s).filter((b) => b.key !== 'ready') : [],
+    swatches: s?.missing ?? [],
+    shipBy: shipByText(unit.shipBy, props.now),
+    // Compact and wall views have no buttons, as on the Print next row
+    operationsUrl: compact ? null : unit.operationsUrl,
+    // A sent unit's file is saved from the sent list under the card
+    canDownload: !!s && !compact
+  }
+})
+
 const NEXT_STATES = ['printing', 'paused', 'complete', 'idle', 'cancelled']
 const showNext = computed(
   () =>
     props.nextPrintsAvailable &&
     // A unit already sent here from the slicer is what prints next
     !sent.value.length &&
+    // Already over the camera
+    !(todo.value && props.suggestion) &&
     props.printer.enabled &&
     props.printer.online &&
     NEXT_STATES.includes(props.printer.state) &&
@@ -928,6 +980,8 @@ a.lv-order:hover {
 /* Camera */
 .lv-media {
   position: relative;
+  /* The next-print overlay sizes itself from the picture's width, which the wide one-per-row card keeps small */
+  container: lvmedia / inline-size;
   aspect-ratio: 16 / 9;
   background: #0b0d10;
 }
@@ -1001,6 +1055,17 @@ a.lv-order:hover {
   z-index: 3;
   background: rgba(0, 0, 0, 0.55) !important;
   color: rgba(255, 255, 255, 0.9) !important;
+}
+
+/* The overlay takes the bottom of the picture: the camera chip and enlarge button move up */
+.lv-media.has-todo .lv-cam-chip {
+  top: 8px;
+  bottom: auto;
+}
+
+.lv-media.has-todo .lv-enlarge {
+  top: 8px;
+  bottom: auto;
 }
 
 .lv-initializing {
@@ -1684,6 +1749,11 @@ a.lv-unit {
     align-items: center;
     padding: 14px;
     min-height: 204px;
+  }
+
+  /* A wider picture when it carries the next print, so the overlay leaves the bed in view */
+  .is-standard .lv-card-body:has(.lv-media.has-todo) {
+    grid-template-columns: minmax(280px, 30%) auto minmax(0, 1fr) minmax(170px, 21%);
   }
 
   .is-standard .lv-info,

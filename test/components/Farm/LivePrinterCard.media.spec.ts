@@ -63,3 +63,63 @@ describe('LivePrinterCard picture', () => {
     expect(wrapper.find('.lv-file-thumb').exists()).toBe(false)
   })
 })
+
+describe('LivePrinterCard next-print overlay', () => {
+  const suggestion = {
+    ref: 'ORD-61-1',
+    orderNumber: '61',
+    customerName: 'Sample Customer',
+    itemName: 'Custom figurine',
+    engraving: 'Sample Name',
+    shipBy: null,
+    operationsUrl: null,
+    needsSlicing: false,
+    matchedColours: 1,
+    neededColours: 1,
+    colours: 1,
+    missing: []
+  }
+
+  function mountAt(state: LivePrinter['state'], next: typeof suggestion | null) {
+    return shallowMount(LivePrinterCard, {
+      props: {
+        printer: { ...printer, state, printerState: null, fileName: null } as LivePrinter,
+        hasWaitingWork: false,
+        alerts: [],
+        density: 'standard',
+        now: 0,
+        cameraSrc: 'camera.jpg',
+        cameraFailed: false,
+        nextPrintsAvailable: true,
+        suggestion: next,
+        busy: false,
+        downloading: false,
+        canViewPrinter: true
+      },
+      global: { plugins: [createVuetify()], stubs: { LiveNextOverlay: false } }
+    })
+  }
+
+  it.each<[LivePrinter['state'], string]>([
+    ['complete', 'Clear the bed and print this'],
+    ['idle', 'Print this']
+  ])('puts the next print over the camera of a %s printer', (state, action) => {
+    const wrapper = mountAt(state, suggestion)
+    expect(wrapper.get('.lv-todo-action').text()).toBe(action)
+    expect(wrapper.get('.lv-todo-name').text()).toBe('Sample Name')
+    expect(wrapper.find('.lv-idle').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'LiveNextPrint' }).exists()).toBe(false)
+  })
+
+  it('keeps a printing card as it was', () => {
+    const wrapper = mountAt('printing', suggestion)
+    expect(wrapper.find('.lv-todo').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'LiveNextPrint' }).exists()).toBe(true)
+  })
+
+  it('shows no overlay on an idle printer with nothing to print', () => {
+    const wrapper = mountAt('idle', null)
+    expect(wrapper.find('.lv-todo').exists()).toBe(false)
+    expect(wrapper.get('.lv-idle').text()).toBe('Available for a job')
+  })
+})

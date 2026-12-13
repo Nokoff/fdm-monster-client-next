@@ -391,15 +391,9 @@
                       variant="text"
                       @click="openSuggestions(order, unit)"
                     >Suggest</v-btn>
-                    <v-chip
-                      v-if="printable(unit) && unit.printFile?.kind === 'project'"
-                      size="small"
-                      color="amber"
-                      variant="tonal"
-                      title="Unsliced project: open it from Files, slice it for the suggested printer and upload the sliced file named after the unit reference"
-                    >Needs slicing</v-chip>
+                    <!-- An unsliced project can't be queued: it is sliced and sent from the slicer -->
                     <v-btn
-                      v-else-if="printable(unit)"
+                      v-if="printable(unit) && unit.printFile?.kind !== 'project'"
                       size="small"
                       variant="tonal"
                       color="primary"

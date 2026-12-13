@@ -118,12 +118,6 @@
               icon="replay"
             />
             <LiveStatusBadge
-              v-if="e.needsSlicing && !e.printFix"
-              label="Needs slicing"
-              tone="amber"
-              icon="layers"
-            />
-            <LiveStatusBadge
               v-if="!e.fileReady && !e.printFix"
               :label="fileStateText(e.fileState)"
               :tone="e.fileState === 'error' || e.fileState === 'print_fix' ? 'red' : 'grey'"

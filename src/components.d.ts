@@ -53,6 +53,7 @@ declare module 'vue' {
     JsonViewerDialog: typeof import('./components/Generic/Dialogs/JsonViewerDialog.vue')['default']
     LiveAlertPanel: typeof import('./components/Farm/live/LiveAlertPanel.vue')['default']
     LiveFilamentSlots: typeof import('./components/Farm/live/LiveFilamentSlots.vue')['default']
+    LiveNextOverlay: typeof import('./components/Farm/live/LiveNextOverlay.vue')['default']
     LiveNextPrint: typeof import('./components/Farm/live/LiveNextPrint.vue')['default']
     LiveOverviewStrip: typeof import('./components/Farm/live/LiveOverviewStrip.vue')['default']
     LivePrinterCard: typeof import('./components/Farm/live/LivePrinterCard.vue')['default']

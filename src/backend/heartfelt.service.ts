@@ -49,6 +49,10 @@ export interface HeartfeltUnit {
   lineId: string
   sku: string | null
   itemName: string | null
+  /** The product's short name on the website, when it has one */
+  shortName?: string | null
+  /** The text for the figurine's base, which usually names it */
+  engraving?: string | null
   colourCount: number | null
   labelSeq: number | null
   fileBase: string
