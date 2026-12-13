@@ -590,6 +590,7 @@
           @dblclick="resetZoom()"
         >
           <img
+            ref="enlargedImg"
             :src="enlargedSrc"
             :alt="`${enlarged.name} camera`"
             class="lv-enlarged-img"
@@ -690,7 +691,9 @@ import {
   type PowerLossResumeStatus,
   type TangleResumeStatus,
 } from '@/backend/farm.service'
-import { resolveCameraStreamSrc, useCameraSources } from '@/shared/camera-source.composable'
+import { resolveCameraStreamSrc } from '@/shared/camera-source.composable'
+import { useCameraStills } from '@/shared/camera-stills.composable'
+import { isProxiedCameraSource } from '@/models/camera-streams/camera-stream'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
 import { useGlobalQueueQuery } from '@/queries/global-queue.query'
@@ -804,8 +807,7 @@ let tickTimer: ReturnType<typeof setInterval> | undefined
 const cameraFailed = reactive<Record<number, boolean>>({})
 const thumbnails = reactive<Record<number, string>>({})
 const thumbnailFile: Record<number, string> = {}
-const cameraSources = useCameraSources()
-const resolvedCameras = new Set<number>()
+const cameraStills = useCameraStills()
 
 // ---- auto-resume after power loss (farm-wide switch; the server does the watching) ----------------
 const powerLoss = ref<PowerLossResumeStatus>({ enabled: false, events: [] })
@@ -1051,12 +1053,11 @@ async function poll() {
     // The data is in. A problem in the follow-up work must not make fresh data look stale.
     try {
       for (const p of printers.value) {
-        if (p.camera && !resolvedCameras.has(p.camera.id)) {
-          resolvedCameras.add(p.camera.id)
-          void cameraSources.refresh({ id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' })
-        }
         void updateThumbnail(p)
       }
+      cameraStills.watchCameras(
+        printers.value.flatMap((p) => (p.online && p.camera && isProxiedCameraSource(p.camera.sourceType) ? [p.camera.id] : [])),
+      )
       trackAlerts()
       soundNewAlerts()
       void loadNextPrints()
@@ -1494,11 +1495,8 @@ const enlargedSrc = ref('')
 const enlargedFailed = ref(false)
 const enlargedLoading = ref(false)
 
-/**
- * The enlarged view opens its own stream, so it needs a fresh camera ticket: the one the card got
- * when the page loaded has usually expired by now (the card's stream keeps running only because
- * tickets are checked when a stream starts).
- */
+const enlargedImg = ref<HTMLImageElement | null>(null)
+
 // Wheel zoom on the enlarged camera: zooms toward the cursor, drag pans, double-click resets
 const MAX_ZOOM = 8
 const zoom = reactive({ scale: 1, x: 0, y: 0 })
@@ -1552,6 +1550,7 @@ function onZoomPointerUp() {
   zoomDrag.value = null
 }
 
+/** The enlarged view is the only place with live video: it opens a stream with its own camera ticket */
 async function openEnlarge(p: LivePrinter) {
   resetZoom()
   enlargeId.value = p.printerId
@@ -1576,7 +1575,8 @@ async function openEnlarge(p: LivePrinter) {
 function closeEnlarge() {
   enlargeId.value = null
   resetZoom()
-  // Dropping the src closes the extra stream
+  // Removing the picture alone can leave a browser still downloading the stream
+  enlargedImg.value?.removeAttribute('src')
   enlargedSrc.value = ''
 }
 
@@ -1641,13 +1641,15 @@ function onEscape() {
 
 function cameraSrc(p: LivePrinter) {
   if (!p.camera) return ''
-  return cameraSources.srcFor({ id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' })
+  // Cards show stills of relayed cameras; live video is kept for the enlarged view
+  if (isProxiedCameraSource(p.camera.sourceType)) return cameraStills.frames.value[p.camera.id] ?? ''
+  return p.camera.streamURL ?? ''
 }
 
-async function retryCamera(p: LivePrinter) {
+function retryCamera(p: LivePrinter) {
   if (!p.camera) return
   cameraFailed[p.printerId] = false
-  await cameraSources.refresh({ id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' })
+  cameraStills.retry(p.camera.id)
 }
 
 function cardProps(p: LivePrinter) {
@@ -1659,7 +1661,7 @@ function cardProps(p: LivePrinter) {
     alerts: alertsByPrinter.value.get(p.printerId) ?? [],
     now: now.value,
     cameraSrc: cameraSrc(p),
-    cameraFailed: !!cameraFailed[p.printerId],
+    cameraFailed: !!cameraFailed[p.printerId] || !!(p.camera && cameraStills.down.value[p.camera.id]),
     thumbnail: thumbnails[p.printerId],
     nextPrintsAvailable: nextPrintsAvailable.value,
     suggestion: s,
