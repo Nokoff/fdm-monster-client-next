@@ -35,17 +35,33 @@ const suggestion = {
 const vuetify = createVuetify({ components })
 
 describe('LiveSwapPlan', () => {
-  it('shows the model colours and each slot, marking the swap', () => {
+  it('shows the model colours and the slots the print uses, marking the swap', () => {
     const w = mount(LiveSwapPlan, { props: { suggestion, filaments: [] }, global: { plugins: [vuetify] } })
     expect(w.findAll('.lv-swap-model .lv-swap-sw')).toHaveLength(3)
     expect(w.findAll('.lv-swap-slot').map((s) => s.classes().find((c) => c.startsWith('is-')))).toEqual([
       'is-keep',
       'is-swap',
-      'is-keep',
-      'is-free'
+      'is-keep'
     ])
     expect(w.findAll('.lv-swap-slot')[1].attributes('title')).toContain('load Red')
+    expect(w.text()).not.toContain('no swaps')
     expect(w.find('.lv-swap-actions').exists()).toBe(false)
+  })
+
+  it('shows only the used slot and "no swaps" when everything is loaded', () => {
+    const slots = [
+      { label: 'AMS 1·1', color: '#E53935', type: 'PLA', loaded: true, action: 'free', want: null },
+      { label: 'AMS 1·2', color: null, type: null, loaded: false, action: 'free', want: null },
+      { label: 'AMS 2·3', color: '#FFFFFF', type: 'PLA', loaded: true, action: 'keep', want: { color: '#FFFFFF', type: 'PLA', paletteName: 'White' } }
+    ] as NextPrintSuggestion['slots']
+    const w = mount(LiveSwapPlan, {
+      props: { suggestion: { ...suggestion, modelColours: [suggestion.modelColours![0]], slots }, filaments: [] },
+      global: { plugins: [vuetify] }
+    })
+    expect(w.findAll('.lv-swap-slot').map((s) => s.text())).toEqual(['AMS 2·3'])
+    expect(w.get('.lv-swap-slot').classes()).toContain('is-keep')
+    expect(w.get('.lv-swap-slots').text()).toContain('Uses')
+    expect(w.text()).toContain('no swaps')
   })
 
   it('unloads the slots to swap after a confirm', async () => {
@@ -61,7 +77,10 @@ describe('LiveSwapPlan', () => {
     const w = mount(LiveSwapPlan, {
       props: {
         suggestion: { ...suggestion, slots: [], coloursChecked: false },
-        filaments: [{ label: 'T0', color: '#FFFFFF', type: 'PLA', name: null, loaded: true, active: false, inNozzle: false, remainingPercent: null }],
+        filaments: [
+          { label: 'T0', color: '#FFFFFF', type: 'PLA', name: null, loaded: true, active: false, inNozzle: false, remainingPercent: null },
+          { label: 'T1', color: null, type: null, name: null, loaded: false, active: false, inNozzle: false, remainingPercent: null }
+        ],
         canUnload: true
       },
       global: { plugins: [vuetify] }
