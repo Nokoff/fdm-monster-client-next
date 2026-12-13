@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUTO_RESUME_HOLD_MS, createAlertWatcher, lowUseAlert, soundCategory } from '@/components/Farm/live/alert-sounds'
+import { autoResumeHoldMs, createAlertWatcher, lowUseAlert, soundCategory } from '@/components/Farm/live/alert-sounds'
 import { alertsFor, type LiveAlert } from '@/components/Farm/live/live-model'
 import type { LivePrinter } from '@/backend/farm.service'
 
@@ -42,11 +42,18 @@ describe('createAlertWatcher', () => {
   it('holds a pause back where auto-resume may clear it', () => {
     const update = createAlertWatcher()
     update([], {}, 0)
-    expect(update(paused, {}, 5000, () => true)).toEqual([])
+    expect(update(paused, {}, 5000, () => 15)).toEqual([])
     // Resumed, then paused again later: the hold starts over
-    expect(update([], {}, 20_000, () => true)).toEqual([])
-    expect(update(paused, {}, 25_000 + AUTO_RESUME_HOLD_MS, () => true)).toEqual([])
-    expect(update(paused, {}, 25_000 + 2 * AUTO_RESUME_HOLD_MS, () => true)).toEqual(['paused'])
+    expect(update([], {}, 20_000, () => 15)).toEqual([])
+    expect(update(paused, {}, 25_000 + autoResumeHoldMs(15), () => 15)).toEqual([])
+    expect(update(paused, {}, 25_000 + 2 * autoResumeHoldMs(15), () => 15)).toEqual(['paused'])
+  })
+
+  it('holds a pause back only as long as the auto-resume wait needs', () => {
+    const update = createAlertWatcher()
+    update([], {}, 0)
+    expect(update(paused, {}, 5000, () => 2)).toEqual([])
+    expect(update(paused, {}, 5000 + autoResumeHoldMs(2), () => 2)).toEqual(['paused'])
   })
 
   it('treats a brief flicker as the same alert', () => {

@@ -2,7 +2,7 @@
   <!-- What a finished or idle printer needs, over its camera: the picture and base engraving of the next print -->
   <div
     class="lv-todo"
-    :class="`tone-${tone}`"
+    :class="[`tone-${tone}`, { 'is-inline': inline }]"
   >
     <template v-if="image && !blank.has(image)">
       <img
@@ -65,6 +65,15 @@
           :title="shipBy.title"
         >Ship {{ shipBy.text }}</span>
       </div>
+      <LiveSwapPlan
+        v-if="plan && filaments"
+        :suggestion="plan"
+        :filaments="filaments"
+        :can-unload="canUnload"
+        :unloading="unloading"
+        :on-dark="!inline"
+        @unload="(e: number[]) => emit('unload', e)"
+      />
     </div>
 
     <div
@@ -83,7 +92,17 @@
         aria-label="Open this unit on the website"
       />
       <v-btn
-        v-if="canDownload"
+        v-if="canDownload && inline"
+        size="small"
+        variant="flat"
+        class="lv-todo-dl"
+        prepend-icon="download"
+        :loading="downloading"
+        title="Download the 3MF print file"
+        @click="emit('download')"
+      >3MF</v-btn>
+      <v-btn
+        v-else-if="canDownload"
         size="x-small"
         variant="text"
         icon="download"
@@ -101,6 +120,8 @@ import { reactive } from 'vue'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import type { ReadinessBadge, StatusStyle } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
+import LiveSwapPlan from './LiveSwapPlan.vue'
+import type { LiveFilamentSlot } from '@/backend/farm.service'
 
 defineProps<{
   /** "Clear the bed and print this" */
@@ -117,9 +138,17 @@ defineProps<{
   operationsUrl?: string | null
   canDownload?: boolean
   downloading?: boolean
+  /** Under the camera in its own box, instead of over the picture */
+  inline?: boolean
+  /** The suggested next print, for its swap plan; none for a unit sent here from the slicer */
+  plan?: NextPrintSuggestion | null
+  /** The printer's slots now, for the swap plan */
+  filaments?: LiveFilamentSlot[]
+  canUnload?: boolean
+  unloading?: boolean
 }>()
 
-const emit = defineEmits<{ download: [] }>()
+const emit = defineEmits<{ download: []; unload: [extruders: number[]] }>()
 
 const openImage = useLiveImage()
 
@@ -242,6 +271,72 @@ function checkImage(ev: Event) {
   display: flex;
   flex-direction: column;
   flex: none;
+}
+
+/* Under the camera: a box of its own, tinted by the printer's state */
+.lv-todo.is-inline {
+  position: static;
+  margin: 10px 10px 0;
+  padding: 10px;
+  gap: 12px;
+  border: 0;
+  background: color-mix(in srgb, var(--lv-tone) 14%, var(--lv-surface));
+  color: var(--lv-text);
+}
+
+.lv-todo.is-inline .lv-todo-img {
+  width: 56px;
+  height: 56px;
+  background: color-mix(in srgb, var(--lv-tone) 18%, var(--lv-surface-2));
+}
+
+.lv-todo.is-inline .lv-todo-img.is-empty {
+  color: color-mix(in srgb, var(--lv-tone) 50%, var(--lv-text-3));
+}
+
+.lv-todo.is-inline .lv-todo-action {
+  color: color-mix(in srgb, var(--lv-tone) 75%, var(--lv-text));
+}
+
+.lv-todo.is-inline .lv-todo-name {
+  font-size: 1rem;
+}
+
+.lv-todo.is-inline .lv-todo-meta {
+  color: var(--lv-text-2);
+}
+
+.lv-todo.is-inline .lv-todo-badge,
+.lv-todo.is-inline .lv-todo-ship.tone-amber,
+.lv-todo.is-inline .lv-todo-ship.tone-red {
+  color: color-mix(in srgb, var(--lv-tone) 75%, var(--lv-text));
+}
+
+.lv-todo.is-inline .lv-todo-swatch {
+  border-color: var(--lv-border-strong);
+}
+
+.lv-todo.is-inline .lv-todo-actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+}
+
+.lv-todo-dl {
+  background: var(--lv-tone) !important;
+  color: #111 !important;
+  font-weight: 600;
+}
+
+@container lvcard (max-width: 299.98px) {
+  .lv-todo.is-inline {
+    flex-wrap: wrap;
+  }
+
+  .lv-todo.is-inline .lv-todo-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 @container lvmedia (max-width: 359.98px) {

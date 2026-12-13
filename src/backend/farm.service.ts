@@ -82,12 +82,16 @@ export interface PowerLossResumeEvent {
 
 export interface PowerLossResumeStatus {
   enabled: boolean
+  /** Seconds the server waits before acting */
+  delaySeconds: number
   /** Most recent actions, newest first */
   events: PowerLossResumeEvent[]
 }
 
 export interface TangleResumeStatus {
   enabled: boolean
+  /** Seconds the server waits after the pause before resuming */
+  delaySeconds: number
   /** Klipper printers and the toolhead indexes (extruder[N]) whose tangle alerts are auto-resumed */
   printers: { printerId: number; name: string; extruders: number[] }[]
   events: { at: string; printerId: number; printerName: string; action: 'resume' | 'gave-up' | 'left'; message: string }[]
@@ -224,12 +228,25 @@ export class FarmService extends BaseService {
     return await this.put<PowerLossResumeStatus>('/api/v2/farm/live/power-loss-resume', { enabled })
   }
 
+  static async setPowerLossResumeDelay(delaySeconds: number) {
+    return await this.put<PowerLossResumeStatus>('/api/v2/farm/live/power-loss-resume', { delaySeconds })
+  }
+
+  /** Unloads toolheads of a Klipper printer (Snapmaker U1) so their spools can be swapped */
+  static async unloadFilaments(printerId: number, extruders: number[]) {
+    return await this.post<{ extruders: number[]; skipped: number[] }>(`/api/v2/farm/live/${printerId}/unload`, { extruders })
+  }
+
   static async getTangleResume() {
     return await this.get<TangleResumeStatus>('/api/v2/farm/live/tangle-resume')
   }
 
   static async setTangleResume(enabled: boolean) {
     return await this.put<TangleResumeStatus>('/api/v2/farm/live/tangle-resume', { enabled })
+  }
+
+  static async setTangleResumeDelay(delaySeconds: number) {
+    return await this.put<TangleResumeStatus>('/api/v2/farm/live/tangle-resume', { delaySeconds })
   }
 
   static async setTangleResumeToolheads(printerId: number, extruders: number[]) {
@@ -243,6 +260,10 @@ export class FarmService extends BaseService {
 
   static async setFeederResume(enabled: boolean) {
     return await this.put<TangleResumeStatus>('/api/v2/farm/live/feeder-resume', { enabled })
+  }
+
+  static async setFeederResumeDelay(delaySeconds: number) {
+    return await this.put<TangleResumeStatus>('/api/v2/farm/live/feeder-resume', { delaySeconds })
   }
 
   static async setFeederResumeToolheads(printerId: number, extruders: number[]) {

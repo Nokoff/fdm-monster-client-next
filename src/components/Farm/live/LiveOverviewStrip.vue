@@ -5,7 +5,7 @@
     aria-label="Farm overview"
   >
     <button
-      v-for="s in stats"
+      v-for="s in shownStats"
       :key="s.key"
       type="button"
       class="lv-stat"
@@ -24,6 +24,14 @@
         <span class="lv-stat-label">{{ s.label }}</span>
       </span>
     </button>
+
+    <div
+      v-if="foldedStats.length"
+      class="lv-stat lv-stat-folded"
+      :title="`Nothing ${foldedStats.map((s) => s.label.toLowerCase()).join(', ')} right now`"
+    >
+      <span class="lv-stat-label">{{ foldedStats.map((s) => s.label).join(' · ') }}: 0</span>
+    </div>
 
     <div
       class="lv-stat lv-stat-wide"
@@ -76,6 +84,8 @@ interface Stat {
   filter?: LiveFilter
   title: string
   dimWhenZero?: boolean
+  /** At zero it folds into the one quiet "…: 0" tile, unless its filter is on */
+  foldWhenZero?: boolean
 }
 
 const stats = computed<Stat[]>(() => {
@@ -100,10 +110,10 @@ const stats = computed<Stat[]>(() => {
       title: disabled ? `${enabled.length} enabled, ${disabled} disabled` : `${enabled.length} printers`
     },
     { key: 'printing', label: 'Printing', value: printing, icon: 'play_circle', tone: 'green', filter: 'printing', title: 'Printing or heating up', dimWhenZero: true },
-    { key: 'finished', label: 'Finished', value: count('complete'), icon: 'task_alt', tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished: bed needs clearing', dimWhenZero: true, urgent: !!finished },
-    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), icon: 'radio_button_unchecked', tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, urgent: !!idle },
-    { key: 'paused', label: 'Paused', value: count('paused'), icon: 'pause_circle', tone: 'amber', filter: 'paused', title: 'Paused', dimWhenZero: true },
-    { key: 'offline', label: 'Offline', value: count('offline', 'unknown'), icon: 'cloud_off', tone: 'muted', filter: 'offline', title: 'Offline or status unknown', dimWhenZero: true },
+    { key: 'finished', label: 'Finished', value: count('complete'), icon: 'task_alt', tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished: bed needs clearing', dimWhenZero: true, foldWhenZero: true, urgent: !!finished },
+    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), icon: 'radio_button_unchecked', tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, foldWhenZero: true, urgent: !!idle },
+    { key: 'paused', label: 'Paused', value: count('paused'), icon: 'pause_circle', tone: 'amber', filter: 'paused', title: 'Paused', dimWhenZero: true, foldWhenZero: true },
+    { key: 'offline', label: 'Offline', value: count('offline', 'unknown'), icon: 'cloud_off', tone: 'muted', filter: 'offline', title: 'Offline or status unknown', dimWhenZero: true, foldWhenZero: true },
     {
       key: 'attention',
       label: 'Attention',
@@ -112,7 +122,8 @@ const stats = computed<Stat[]>(() => {
       tone: attention ? 'red' : 'grey',
       filter: 'attention',
       title: 'Printers with a red or amber alert (acknowledged ones included)',
-      dimWhenZero: true
+      dimWhenZero: true,
+      foldWhenZero: true
     },
     {
       key: 'util',
@@ -124,10 +135,14 @@ const stats = computed<Stat[]>(() => {
     }
   ]
   if (props.queueCount !== null) {
-    list.push({ key: 'queue', label: 'In queue', value: props.queueCount, icon: 'queue', title: 'Jobs in the print queue', dimWhenZero: true })
+    list.push({ key: 'queue', label: 'In queue', value: props.queueCount, icon: 'queue', title: 'Jobs in the print queue', dimWhenZero: true, foldWhenZero: true })
   }
   return list
 })
+
+const folds = (s: Stat) => !!s.foldWhenZero && !s.value && props.activeFilter !== s.filter
+const shownStats = computed(() => stats.value.filter((s) => !folds(s)))
+const foldedStats = computed(() => stats.value.filter(folds))
 
 const running = computed(() =>
   props.printers
@@ -197,6 +212,15 @@ button.lv-stat:focus-visible {
   bottom: 0;
   height: 2px;
   background: var(--lv-tone, var(--lv-text-2));
+}
+
+.lv-stat-folded {
+  flex: 0 1 auto;
+}
+
+.lv-stat-folded .lv-stat-label {
+  color: var(--lv-text-3);
+  white-space: nowrap;
 }
 
 .lv-stat-wide {

@@ -9,14 +9,13 @@
     @drop="onDrop"
   >
     <header class="lv-rq-head">
-      <h2 class="lv-rq-title">Up next: Ready to Print</h2>
+      <h2 class="lv-rq-title">Ready to print</h2>
       <span class="lv-rq-count">{{ entries.length }} figurine{{ entries.length === 1 ? '' : 's' }} waiting</span>
       <v-spacer />
       <span
         v-if="!noControls"
         class="lv-rq-hint"
-      >In the website's order: express, then ship-by date.
-        Sent one from the slicer? Drag it onto that printer. The bulb suggests the best one.</span>
+      >Express first, then ship-by date. Sent one from the slicer? Drag its row onto that printer.</span>
       <span
         v-if="canUnsendHere"
         class="lv-rq-drop-hint"
@@ -28,8 +27,31 @@
       class="lv-rq-empty"
     >Nothing at Ready to Print on the website right now.</div>
 
+    <div
+      v-if="entries.length"
+      class="lv-rq-row lv-rq-colhead"
+      aria-hidden="true"
+    >
+      <span
+        v-if="!noControls"
+        class="lv-rq-grip is-blank"
+      />
+      <span class="lv-rq-pos">#</span>
+      <span class="lv-rq-img is-head" />
+      <div class="lv-rq-body">
+        <span>Item</span>
+        <span>Priority</span>
+        <span>Goes to</span>
+        <span>Colours</span>
+      </div>
+      <span
+        v-if="!noControls"
+        class="lv-rq-actions"
+      />
+    </div>
+
     <ol
-      v-else
+      v-if="entries.length"
       class="lv-rq-list"
     >
       <li
@@ -88,17 +110,19 @@
           aria-hidden="true"
         >view_in_ar</v-icon></span>
         <div class="lv-rq-body">
-          <div
-            class="lv-rq-name"
-            :title="`${e.customerName} · ${e.ref}${e.itemName ? ` · ${e.itemName}` : ''}`"
-          >
-            <span class="lv-rq-order">#{{ e.orderNumber }} {{ shortUnit(e.ref) }}</span>
+          <div class="lv-rq-item">
+            <div
+              class="lv-rq-name"
+              :title="`${e.customerName} · ${e.ref}${e.itemName ? ` · ${e.itemName}` : ''}`"
+            >
+              <span class="lv-rq-order">#{{ e.orderNumber }} {{ shortUnit(e.ref) }}</span>
+            </div>
+            <div
+              class="lv-rq-cust"
+              :title="e.customerName"
+            >{{ e.customerName }}</div>
           </div>
-          <div
-            class="lv-rq-cust"
-            :title="e.customerName"
-          >{{ e.customerName }}</div>
-          <div class="lv-rq-badges">
+          <div class="lv-rq-badges lv-rq-prio">
             <LiveStatusBadge
               v-if="e.express"
               label="Express"
@@ -124,6 +148,18 @@
               icon="cloud_download"
             />
             <span
+              v-if="shipBy(e)"
+              class="lv-rq-meta"
+              :class="shipBy(e)!.tone ? `is-ship tone-${shipBy(e)!.tone}` : null"
+              :title="shipBy(e)!.title"
+            >Ship by {{ shipBy(e)!.text }}</span>
+            <span
+              v-else-if="!e.express && !e.printFix && !e.reprint"
+              class="lv-rq-meta is-none"
+            >No date</span>
+          </div>
+          <div class="lv-rq-badges lv-rq-dest">
+            <span
               v-if="assignedTo[e.ref]"
               class="lv-rq-meta is-next"
               :title="`Suggested as the next print on ${assignedTo[e.ref]}`"
@@ -141,20 +177,16 @@
               icon="report"
             />
             <span
-              v-if="e.goesTo"
+              v-if="e.goesTo && !assignedTo[e.ref]"
               class="lv-rq-meta is-route"
               title="Set by the colour routing table: 1 colour, 2-4 colours and 5+ colours each go to their own printer"
             >→ {{ e.goesTo }}</span>
+          </div>
+          <div class="lv-rq-cols">
             <span
               v-if="e.colours"
               class="lv-rq-meta"
-            >{{ e.colours }} colour{{ e.colours === 1 ? '' : 's' }}</span>
-            <span
-              v-if="shipBy(e)"
-              class="lv-rq-meta"
-              :class="shipBy(e)!.tone ? `is-ship tone-${shipBy(e)!.tone}` : null"
-              :title="shipBy(e)!.title"
-            >Ship by {{ shipBy(e)!.text }}</span>
+            >{{ e.colours }}<span class="lv-rq-cols-word"> colour{{ e.colours === 1 ? '' : 's' }}</span></span>
           </div>
         </div>
         <div
@@ -419,6 +451,7 @@ const limit = computed(() => (props.wall ? 8 : 10))
 
 <style scoped>
 .lv-rq {
+  container-type: inline-size;
   margin-top: 16px;
   background: var(--lv-surface);
   border: 1px solid var(--lv-border);
@@ -456,10 +489,8 @@ const limit = computed(() => (props.wall ? 8 : 10))
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  /* auto-fit: a short list stretches across the width instead of leaving empty columns */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-  gap: 6px 12px;
+  display: flex;
+  flex-direction: column;
 }
 
 .lv-rq.is-drop-ready {
@@ -531,11 +562,33 @@ const limit = computed(() => (props.wall ? 8 : 10))
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: var(--lv-surface-2);
-  border: 1px solid var(--lv-border);
+  padding: 8px;
+  border-bottom: 1px solid var(--lv-border);
   min-width: 0;
+}
+
+.lv-rq-list .lv-rq-row:last-child {
+  border-bottom: 0;
+}
+
+.lv-rq-list .lv-rq-row:hover {
+  background: var(--lv-surface-2);
+}
+
+/* Column names over the rows, the same layout as a row */
+.lv-rq-colhead {
+  padding-block: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lv-text-3);
+}
+
+.lv-rq-colhead .lv-rq-img.is-head {
+  height: 0;
+  border: 0;
+  background: none;
 }
 
 .lv-rq-pos {
@@ -572,6 +625,70 @@ const limit = computed(() => (props.wall ? 8 : 10))
 .lv-rq-body {
   flex: 1;
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.4fr) 64px;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.lv-rq-item {
+  min-width: 0;
+}
+
+.lv-rq-badges.lv-rq-prio,
+.lv-rq-badges.lv-rq-dest {
+  margin-top: 0;
+}
+
+.lv-rq-dest .lv-rq-meta {
+  font-size: 0.8rem;
+}
+
+.lv-rq-meta.is-none {
+  color: var(--lv-text-3);
+}
+
+.lv-rq-cols .lv-rq-meta {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-rq-cols-word {
+  display: none;
+}
+
+/* A narrow row stacks its columns again, under the item, and drops the column names */
+@container (max-width: 699.98px) {
+  .lv-rq-body {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+  }
+
+  .lv-rq-item {
+    flex-basis: 100%;
+  }
+
+  .lv-rq-cols-word {
+    display: inline;
+  }
+
+  .lv-rq-colhead {
+    display: none;
+  }
+
+  /* The buttons take a line of their own, so the item keeps the width */
+  .lv-rq-row {
+    flex-wrap: wrap;
+  }
+
+  .lv-rq-body {
+    flex-basis: 160px;
+  }
+
+  .lv-rq-actions {
+    width: 100%;
+  }
 }
 
 .lv-rq-name {
@@ -711,8 +828,16 @@ const limit = computed(() => (props.wall ? 8 : 10))
 .lv-rq-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
   flex: none;
+}
+
+/* Fixed width while the columns show, so the column names line up with the rows */
+@container (min-width: 700px) {
+  .lv-rq-actions {
+    width: 230px;
+  }
 }
 
 .lv-rq-more {
@@ -721,9 +846,4 @@ const limit = computed(() => (props.wall ? 8 : 10))
   color: var(--lv-text-2);
 }
 
-@media (max-width: 600px) {
-  .lv-rq-list {
-    grid-template-columns: 1fr;
-  }
-}
 </style>

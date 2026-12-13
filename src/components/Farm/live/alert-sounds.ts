@@ -107,8 +107,10 @@ export function useSoundPrefs() {
 
 /** A printer that drops off Wi-Fi for a moment is not worth a sound */
 const OFFLINE_HOLD_MS = 20_000
-/** Long enough for the auto-resume switches (15 s after the pause, checked every 10 s) to have resumed it */
-export const AUTO_RESUME_HOLD_MS = 40_000
+/** Time on top of the auto-resume wait for the server to notice the pause and the printer to resume */
+const AUTO_RESUME_MARGIN_MS = 25_000
+/** How long a pause stays quiet when auto-resume will clear it after `delaySeconds` */
+export const autoResumeHoldMs = (delaySeconds: number) => delaySeconds * 1000 + AUTO_RESUME_MARGIN_MS
 /** An alert that flickers away and back within this is the same alert */
 const FORGET_MS = 60_000
 
@@ -124,7 +126,8 @@ export function createAlertWatcher() {
     alerts: LiveAlert[],
     acks: Record<string, number>,
     now: number,
-    autoResumed: (printerId: number) => boolean = () => false
+    /** Seconds until auto-resume acts on this printer's pauses; null when it won't */
+    autoResumeDelay: (printerId: number) => number | null = () => null
   ): SoundCategory[] {
     const due = new Set<SoundCategory>()
     const present = new Set<string>()
@@ -141,7 +144,8 @@ export function createAlertWatcher() {
       if (entry.sounded || acks[a.id]) continue
       let hold = category === 'offline' && a.id !== 'server' ? OFFLINE_HOLD_MS : 0
       const pause = category === 'paused' || a.id.includes(':pause-error:')
-      if (pause && a.printerId !== null && autoResumed(a.printerId)) hold = AUTO_RESUME_HOLD_MS
+      const delay = pause && a.printerId !== null ? autoResumeDelay(a.printerId) : null
+      if (delay !== null) hold = autoResumeHoldMs(delay)
       if (now - entry.since < hold) continue
       entry.sounded = true
       due.add(category)

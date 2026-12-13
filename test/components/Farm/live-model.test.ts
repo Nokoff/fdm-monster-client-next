@@ -110,3 +110,10 @@ describe('shownSlots', () => {
     expect(noSpoolInNozzle(p)).toBe(true)
   })
 })
+
+describe('swapExtruders', () => {
+  it('takes the toolhead index from T0-style slot names only', async () => {
+    const { swapExtruders } = await import('@/components/Farm/live/live-model')
+    expect(swapExtruders([{ label: 'T1' }, { label: 'AMS 1·2' }, { label: 'T3' }])).toEqual([1, 3])
+  })
+})

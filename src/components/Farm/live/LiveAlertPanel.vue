@@ -194,6 +194,16 @@ const hiddenCount = computed(() => open.value.length + acked.value.length - coll
   background: var(--lv-surface);
 }
 
+.lv-alerts.is-calm {
+  border-color: transparent;
+  background: transparent;
+}
+
+.lv-alerts.is-calm .lv-alerts-head {
+  min-height: 32px;
+  padding: 0 4px;
+}
+
 .lv-alerts-head {
   display: flex;
   align-items: center;

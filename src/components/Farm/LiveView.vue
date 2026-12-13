@@ -79,7 +79,13 @@
                   />
                   <span class="lv-auto-name">After power loss</span>
                 </div>
-              <div class="lv-tangle-note">Snapmaker U1 / Klipper printers are restarted and their saved print resumed. Waits 20 s first; gives up after 3 restarts.<template v-if="powerLoss.events.length"> Last: {{ powerLossLast }}.</template></div>
+              <LiveResumeDelay
+                :seconds="powerLoss.delaySeconds"
+                :disabled="readonly || !powerLossLoaded || powerLossSaving"
+                label="Seconds to wait before acting after a power loss"
+                @change="setPowerLossDelay"
+              />
+              <div class="lv-tangle-note">Snapmaker U1 / Klipper printers are restarted and their saved print resumed. Gives up after 3 restarts.<template v-if="powerLoss.events.length"> Last: {{ powerLossLast }}.</template></div>
             </div>
             <div class="lv-auto-item">
                 <div
@@ -128,7 +134,13 @@
                     >T{{ n }}</v-btn>
                   </v-btn-toggle>
                 </div>
-                <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+                <LiveResumeDelay
+                  :seconds="tangle.delaySeconds"
+                  :disabled="readonly || !tangleLoaded || tangleSaving"
+                  label="Seconds to wait before resuming after a tangle alert"
+                  @change="setTangleDelay"
+                />
+                <div class="lv-tangle-note">Only pauses that come straight after a tangle alert on a chosen toolhead are resumed. Stops after 30 in an hour per printer.</div>
             </div>
             <div class="lv-auto-item">
                 <div
@@ -177,7 +189,13 @@
                     >T{{ n }}</v-btn>
                   </v-btn-toggle>
                 </div>
-                <div class="lv-tangle-note">"The feeder detects an abnormal encoder wheel speed during filament loading." Only pauses that come straight after it on a chosen toolhead are resumed, 15 s after the pause. Stops after 30 in an hour per printer.</div>
+                <LiveResumeDelay
+                  :seconds="feeder.delaySeconds"
+                  :disabled="readonly || !feederLoaded || feederSaving"
+                  label="Seconds to wait before resuming after a feeder fault"
+                  @change="setFeederDelay"
+                />
+                <div class="lv-tangle-note">"The feeder detects an abnormal encoder wheel speed during filament loading." Only pauses that come straight after it on a chosen toolhead are resumed. Stops after 30 in an hour per printer.</div>
             </div>
           </v-card>
         </v-menu>
@@ -268,26 +286,6 @@
           </v-menu>
         </div>
 
-        <div
-          class="lv-filters"
-          role="group"
-          aria-label="Filter printers"
-        >
-          <button
-            v-for="f in FILTERS"
-            :key="f.value"
-            type="button"
-            class="lv-filter"
-            :class="{ 'is-on': prefs.filter === f.value }"
-            :aria-pressed="prefs.filter === f.value"
-            @click="prefs.filter = f.value"
-          >
-            {{ f.label }}<span
-              v-if="filterCounts[f.value]"
-              class="lv-filter-n"
-            >{{ filterCounts[f.value] }}</span>
-          </button>
-        </div>
 
         <v-menu :close-on-content-click="false">
           <template #activator="{ props: menu }">
@@ -706,6 +704,7 @@ import LiveAlertPanel from './live/LiveAlertPanel.vue'
 import LivePrinterCard from './live/LivePrinterCard.vue'
 import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import LiveSoundMenu from './live/LiveSoundMenu.vue'
+import LiveResumeDelay from './live/LiveResumeDelay.vue'
 import {
   createAlertWatcher,
   lowUseAlert,
@@ -727,6 +726,7 @@ import {
 } from './live/live-model'
 import { useAlertAcks, useLivePrefs, type LiveFilter, type LiveSort } from './live/live-prefs'
 import { LIVE_IMAGE_KEY } from './live/live-image'
+import { useSnackbar } from '@/shared/snackbar.composable'
 
 const rootRef = ref<HTMLElement>()
 
@@ -775,15 +775,6 @@ const fileExplorer = useFileExplorer()
 const queueQuery = useGlobalQueueQuery()
 const queueCount = computed(() => (queueQuery.isSuccess.value ? (queueQuery.data.value?.totalJobs ?? null) : null))
 
-const FILTERS: { value: LiveFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'printing', label: 'Printing' },
-  { value: 'finished', label: 'Finished' },
-  { value: 'idle', label: 'Idle' },
-  { value: 'paused', label: 'Paused' },
-  { value: 'attention', label: 'Attention' },
-  { value: 'offline', label: 'Offline' }
-]
 const SORTS: { value: LiveSort; title: string }[] = [
   { value: 'default', title: 'Default (stable order)' },
   { value: 'name', title: 'Name' },
@@ -810,7 +801,7 @@ const thumbnailFile: Record<number, string> = {}
 const cameraStills = useCameraStills()
 
 // ---- auto-resume after power loss (farm-wide switch; the server does the watching) ----------------
-const powerLoss = ref<PowerLossResumeStatus>({ enabled: false, events: [] })
+const powerLoss = ref<PowerLossResumeStatus>({ enabled: false, delaySeconds: 20, events: [] })
 const powerLossLoaded = ref(false)
 const powerLossSaving = ref(false)
 const POWER_LOSS_ACTION: Record<string, string> = {
@@ -825,7 +816,7 @@ const powerLossLast = computed(() => {
 })
 const powerLossTitle = computed(() => {
   const head = powerLoss.value.enabled
-    ? 'On: after a power cut, Snapmaker U1 / Klipper printers are restarted and their saved print is resumed (as if you pressed Resume on the screen). Waits 20 s first; gives up after 3 restarts.'
+    ? 'On: after a power cut, Snapmaker U1 / Klipper printers are restarted and their saved print is resumed (as if you pressed Resume on the screen). Waits ' + powerLoss.value.delaySeconds + ' s first; gives up after 3 restarts.'
     : 'Off: printers that lost power wait for you to resume them on their screen.'
   const recent = powerLoss.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
   return [head, ...recent].join('\n')
@@ -837,6 +828,17 @@ async function loadPowerLoss() {
     powerLossLoaded.value = true
   } catch {
     // keep the last known state; the main poll reports an unreachable server
+  }
+}
+
+async function setPowerLossDelay(seconds: number) {
+  powerLossSaving.value = true
+  try {
+    powerLoss.value = await FarmService.setPowerLossResumeDelay(seconds)
+  } catch {
+    showActionError('Could not change the wait for auto-resume after power loss')
+  } finally {
+    powerLossSaving.value = false
   }
 }
 
@@ -862,7 +864,7 @@ const autoResumeTitle = computed(() =>
 )
 
 // ---- auto-resume of false filament tangle alerts (farm-wide switch, toolheads per printer) -----------
-const tangle = ref<TangleResumeStatus>({ enabled: false, printers: [], events: [] })
+const tangle = ref<TangleResumeStatus>({ enabled: false, delaySeconds: 15, printers: [], events: [] })
 const tangleLoaded = ref(false)
 const tangleSaving = ref(false)
 const tangleSummary = computed(() => {
@@ -872,7 +874,7 @@ const tangleSummary = computed(() => {
 })
 const tangleTitle = computed(() => {
   const head = tangle.value.enabled
-    ? 'On: a print paused by a filament tangle alert on a chosen toolhead is resumed 15 s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.'
+    ? `On: a print paused by a filament tangle alert on a chosen toolhead is resumed ${tangle.value.delaySeconds} s later (for toolheads that give false alerts). Other pauses are left alone; stops after 30 in an hour per printer.`
     : 'Off: prints paused by a tangle alert wait for you.'
   const recent = tangle.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
   return [head, ...recent].join('\n')
@@ -884,6 +886,17 @@ async function loadTangle() {
     tangleLoaded.value = true
   } catch {
     // keep the last known state
+  }
+}
+
+async function setTangleDelay(seconds: number) {
+  tangleSaving.value = true
+  try {
+    tangle.value = await FarmService.setTangleResumeDelay(seconds)
+  } catch {
+    showActionError('Could not change the wait for auto-resume of tangle alerts')
+  } finally {
+    tangleSaving.value = false
   }
 }
 
@@ -910,7 +923,7 @@ async function setTangleHeads(printerId: number, extruders: number[]) {
 }
 
 // ---- auto-resume of false U1 feeder wheel speed faults (own switch, own toolheads per printer) -------
-const feeder = ref<TangleResumeStatus>({ enabled: false, printers: [], events: [] })
+const feeder = ref<TangleResumeStatus>({ enabled: false, delaySeconds: 15, printers: [], events: [] })
 const feederLoaded = ref(false)
 const feederSaving = ref(false)
 const feederSummary = computed(() => {
@@ -920,7 +933,7 @@ const feederSummary = computed(() => {
 })
 const feederTitle = computed(() => {
   const head = feeder.value.enabled
-    ? 'On: a print paused by "The feeder detects an abnormal encoder wheel speed during filament loading" on a chosen toolhead is resumed 15 s later (for toolheads that give false faults). Other pauses are left alone; stops after 30 in an hour per printer.'
+    ? `On: a print paused by "The feeder detects an abnormal encoder wheel speed during filament loading" on a chosen toolhead is resumed ${feeder.value.delaySeconds} s later (for toolheads that give false faults). Other pauses are left alone; stops after 30 in an hour per printer.`
     : 'Off: prints paused by a feeder wheel speed fault wait for you.'
   const recent = feeder.value.events.slice(0, 5).map((e) => `${clockTime(Date.parse(e.at))} ${e.printerName}: ${e.message}`)
   return [head, ...recent].join('\n')
@@ -932,6 +945,17 @@ async function loadFeeder() {
     feederLoaded.value = true
   } catch {
     // keep the last known state
+  }
+}
+
+async function setFeederDelay(seconds: number) {
+  feederSaving.value = true
+  try {
+    feeder.value = await FarmService.setFeederResumeDelay(seconds)
+  } catch {
+    showActionError('Could not change the wait for auto-resume of feeder faults')
+  } finally {
+    feederSaving.value = false
   }
 }
 
@@ -1348,16 +1372,17 @@ const soundPrefs = useSoundPrefs()
 const { blocked: soundBlocked, unlock: unlockSound, play, close: closeSound } = useAlertPlayer(soundPrefs)
 const watchAlerts = createAlertWatcher()
 
-/** Whether a pause on this printer may be resumed by itself in a moment */
-function autoResumed(printerId: number) {
-  return [tangle.value, feeder.value].some(
-    (s) => s.enabled && s.printers.some((p) => p.printerId === printerId && p.extruders.length)
-  )
+/** Seconds until a pause on this printer may be resumed by itself; null when it won't be */
+function autoResumeDelay(printerId: number) {
+  const delays = [tangle.value, feeder.value]
+    .filter((s) => s.enabled && s.printers.some((p) => p.printerId === printerId && p.extruders.length))
+    .map((s) => s.delaySeconds)
+  return delays.length ? Math.max(...delays) : null
 }
 
 function soundNewAlerts() {
   // Kept up to date while sound is off too, so switching it on does not replay old alerts
-  const due = watchAlerts(allAlerts.value, acks, Date.now(), autoResumed)
+  const due = watchAlerts(allAlerts.value, acks, Date.now(), autoResumeDelay)
   if (soundPrefs.enabled) play(due.filter((c) => soundPrefs.categories[c]))
 }
 
@@ -1394,14 +1419,6 @@ function matchesFilter(p: LivePrinter, f: LiveFilter) {
       return true
   }
 }
-
-const filterCounts = computed(() => {
-  const out = {} as Record<LiveFilter, number>
-  for (const f of FILTERS) {
-    out[f.value] = f.value === 'all' ? 0 : printers.value.filter((p) => matchesFilter(p, f.value)).length
-  }
-  return out
-})
 
 const typeOptions = computed(() => [
   { title: 'All types', value: null },
@@ -1673,7 +1690,8 @@ function cardProps(p: LivePrinter) {
     sentImages: unitImages,
     sentBusy: sendingRef.value,
     dragging: !!draggingRef.value,
-    readonly: readonly.value
+    readonly: readonly.value,
+    unloading: !!unloadBusy[p.printerId]
   }
 }
 
@@ -1682,6 +1700,7 @@ function cardEvents(p: LivePrinter) {
     'camera-error': () => (cameraFailed[p.printerId] = true),
     'retry-camera': () => retryCamera(p),
     'toggle-pause': () => togglePause(p),
+    unload: (extruders: number[]) => void unloadForSwap(p, extruders),
     stop: () => {
       if (!stopping.value) stopTarget.value = p
     },
@@ -1745,6 +1764,7 @@ function viewPrinter(p: LivePrinter) {
   if (dto) fileExplorer.openFileExplorer(dto)
 }
 
+const snackbar = useSnackbar()
 const actionError = ref('')
 const actionErrorShown = ref(false)
 function showActionError(message: string) {
@@ -1767,6 +1787,30 @@ async function togglePause(p: LivePrinter) {
     showActionError(`Could not ${resume ? 'resume' : 'pause'} ${p.name}${reason ? `: ${reason}` : ''}`)
   } finally {
     controlBusy[p.printerId] = false
+  }
+}
+
+/** Unloads the toolheads whose spools the next print swaps; the printer heats, pulls the filament back and cools */
+const unloadBusy = reactive<Record<number, boolean>>({})
+async function unloadForSwap(p: LivePrinter, extruders: number[]) {
+  if (unloadBusy[p.printerId] || !extruders.length) return
+  unloadBusy[p.printerId] = true
+  try {
+    const { extruders: started, skipped } = await FarmService.unloadFilaments(p.printerId, extruders)
+    const heads = (list: number[]) => list.map((i) => `T${i}`).join(', ')
+    snackbar.openInfoMessage({
+      title: `${p.name}: unloading ${started.length ? heads(started) : 'nothing'}`,
+      subtitle: skipped.length ? `${heads(skipped)} already empty` : 'Load the new spools once the heads are empty'
+    })
+    setTimeout(() => {
+      void poll()
+      void loadNextPrints()
+    }, 5000)
+  } catch (error) {
+    const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
+    showActionError(`Could not unload ${p.name}${reason ? `: ${reason}` : ''}`)
+  } finally {
+    unloadBusy[p.printerId] = false
   }
 }
 
@@ -2071,50 +2115,6 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 
-.lv-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--lv-surface);
-  border: 1px solid var(--lv-border);
-}
-
-.lv-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  color: var(--lv-text-2);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
-.lv-filter:hover {
-  color: var(--lv-text);
-}
-
-.lv-filter:focus-visible {
-  outline: 2px solid var(--lv-blue);
-}
-
-.lv-filter.is-on {
-  background: var(--lv-surface-3);
-  color: var(--lv-text);
-  font-weight: 600;
-}
-
-.lv-filter-n {
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--lv-text-3);
-}
-
 .lv-view-menu {
   padding: 4px 14px 14px;
 }
@@ -2242,17 +2242,4 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 599.98px) {
-
-  .lv-filters {
-    order: 5;
-    width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-  }
-
-  .lv-filter {
-    flex: none;
-  }
-}
 </style>

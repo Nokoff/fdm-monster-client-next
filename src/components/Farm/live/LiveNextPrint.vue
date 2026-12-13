@@ -26,7 +26,7 @@
         @error="blank.add(image)"
       />
       <span
-        v-else-if="image && !compact"
+        v-else-if="!compact"
         class="lv-next-img is-empty"
         title="No model preview"
       ><v-icon
@@ -94,6 +94,14 @@
             :title="shipBy.title"
           >Ship by {{ shipBy.text }}</span>
         </div>
+        <LiveSwapPlan
+          v-if="!compact && filaments"
+          :suggestion="suggestion"
+          :filaments="filaments"
+          :can-unload="canUnload"
+          :unloading="unloading"
+          @unload="(e: number[]) => emit('unload', e)"
+        />
       </div>
       <div
         v-if="!compact"
@@ -129,6 +137,8 @@
 import { computed, reactive } from 'vue'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import LiveStatusBadge from './LiveStatusBadge.vue'
+import LiveSwapPlan from './LiveSwapPlan.vue'
+import type { LiveFilamentSlot } from '@/backend/farm.service'
 import { readinessOf, shipByText, shortUnit } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
 
@@ -151,9 +161,13 @@ const props = defineProps<{
   /** False for view-only guests: the 3MF stays with people who print */
   canDownload?: boolean
   now: number
+  /** The printer's slots now, for the swap plan */
+  filaments?: LiveFilamentSlot[]
+  canUnload?: boolean
+  unloading?: boolean
 }>()
 
-const emit = defineEmits<{ download: [] }>()
+const emit = defineEmits<{ download: []; unload: [extruders: number[]] }>()
 
 /** The website's long product title only shows when it has no short name */
 const productName = computed(() => props.suggestion?.shortName || props.suggestion?.itemName || '')
@@ -171,7 +185,10 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 
 <style scoped>
 .lv-next {
-  padding: 3px 10px 4px;
+  margin: 6px 10px 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--lv-surface-2);
 }
 
 .lv-next-label {
@@ -281,12 +298,14 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 }
 
 .lv-next.is-compact {
-  padding-block: 2px 3px;
+  margin-block: 4px 0;
+  padding-block: 3px;
 }
 
 @container lvcard (max-width: 359.98px) {
   .lv-next {
-    padding-inline: 8px;
+    margin-inline: 8px;
+    padding-inline: 6px;
   }
 
   .lv-next-img {

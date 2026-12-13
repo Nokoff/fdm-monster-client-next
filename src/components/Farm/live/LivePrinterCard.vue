@@ -236,13 +236,35 @@
         >Initializing</div>
 
         <LiveNextOverlay
-          v-if="todo"
+          v-if="todo && standardCard"
           v-bind="todo"
+          class="lv-todo-oncam"
           :can-download="!readonly && todo.canDownload"
           :downloading="downloading"
           @download="emit('download')"
+          :plan="todo.plan"
+          :filaments="printer.filaments"
+          :can-unload="canUnload"
+          :unloading="unloading"
+          @unload="(e: number[]) => emit('unload', e)"
         />
       </div>
+
+      <!-- The next step sits under the camera, so the bed stays in view (the wide row layout keeps it over the camera) -->
+      <LiveNextOverlay
+        v-if="todo"
+        v-bind="todo"
+        inline
+        class="lv-todo-under"
+        :can-download="!readonly && todo.canDownload"
+        :downloading="downloading"
+        @download="emit('download')"
+        :plan="todo.plan"
+        :filaments="printer.filaments"
+        :can-unload="canUnload"
+        :unloading="unloading"
+        @unload="(e: number[]) => emit('unload', e)"
+      />
 
       <!-- Print info -->
       <section class="lv-info">
@@ -457,16 +479,20 @@
       :downloading="downloading"
       :can-download="!readonly"
       :now="now"
+      :filaments="printer.filaments"
+      :can-unload="canUnload"
+      :unloading="unloading"
       @download="emit('download')"
+      @unload="(e: number[]) => emit('unload', e)"
     />
 
-    <!-- Controls: always the same place, disabled when they don't apply -->
+    <!-- Controls: Pause and Stop only while there is a job to pause or stop -->
     <footer
       v-if="!wall"
       class="lv-controls"
     >
       <v-btn
-        v-if="!readonly"
+        v-if="!readonly && hasJob"
         size="small"
         variant="tonal"
         :prepend-icon="printer.state === 'paused' ? 'play_arrow' : 'pause'"
@@ -476,7 +502,7 @@
         @click="emit('toggle-pause')"
       >{{ printer.state === 'paused' ? 'Resume' : 'Pause' }}</v-btn>
       <v-btn
-        v-if="!readonly"
+        v-if="!readonly && hasJob"
         size="small"
         variant="text"
         prepend-icon="stop"
@@ -519,6 +545,7 @@ import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveFilamentSlots from './LiveFilamentSlots.vue'
 import LiveNextPrint from './LiveNextPrint.vue'
 import LiveNextOverlay from './LiveNextOverlay.vue'
+import { isMoonrakerType } from '@/shared/printer-types.constants'
 import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
@@ -576,6 +603,8 @@ const props = defineProps<{
   dragging?: boolean
   /** View only (a guest): no print controls, no marking units sent */
   readonly?: boolean
+  /** Toolheads are being unloaded for the next print's swap */
+  unloading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -593,6 +622,8 @@ const emit = defineEmits<{
   unsend: [ref: string]
   'unit-drag-start': [ref: string]
   'unit-drag-end': []
+  /** Unload these toolheads so the next print's spools can be swapped */
+  unload: [extruders: number[]]
 }>()
 
 const sent = computed(() => props.sent ?? [])
@@ -748,7 +779,7 @@ const todo = computed(() => {
   if (!unit) {
     // Nothing matched to this printer: only the instruction, and none for an idle one with no work waiting
     const action = turnaround.value?.action ?? (finished ? 'Clear the bed' : null)
-    return action ? { action, tone, badges: [], swatches: [], shipBy: null, canDownload: false } : null
+    return action ? { action, tone, badges: [], swatches: [], shipBy: null, canDownload: false, plan: null } : null
   }
   const verb = unit.needsSlicing ? 'slice and send this' : 'print this'
   const product = unit.shortName || unit.itemName || ''
@@ -766,9 +797,21 @@ const todo = computed(() => {
     // Compact and wall views have no buttons, as on the Print next row
     operationsUrl: compact ? null : unit.operationsUrl,
     // A sent unit's file is saved from the sent list under the card
-    canDownload: !!s && !compact
+    canDownload: !!s && !compact,
+    // The swap plan needs room: not in compact and wall views
+    plan: compact ? null : s
   }
 })
+
+/** Unloading for a swap: a Klipper printer (Snapmaker U1) that is not printing, for someone who may control it */
+const canUnload = computed(
+  () =>
+    !props.readonly &&
+    !props.wall &&
+    isMoonrakerType(props.printer.printerType) &&
+    props.printer.online &&
+    ['idle', 'complete', 'cancelled'].includes(props.printer.state)
+)
 
 const NEXT_STATES = ['printing', 'paused', 'complete', 'idle', 'cancelled']
 const showNext = computed(
@@ -1057,15 +1100,9 @@ a.lv-order:hover {
   color: rgba(255, 255, 255, 0.9) !important;
 }
 
-/* The overlay takes the bottom of the picture: the camera chip and enlarge button move up */
-.lv-media.has-todo .lv-cam-chip {
-  top: 8px;
-  bottom: auto;
-}
-
-.lv-media.has-todo .lv-enlarge {
-  top: 8px;
-  bottom: auto;
+/* Over the camera only in the wide row layout (below); everywhere else it sits under the picture */
+.lv-todo-oncam {
+  display: none !important;
 }
 
 .lv-initializing {
@@ -1749,6 +1786,21 @@ a.lv-unit {
     align-items: center;
     padding: 14px;
     min-height: 204px;
+  }
+
+  .is-standard .lv-todo-oncam {
+    display: flex !important;
+  }
+
+  .is-standard .lv-todo-under {
+    display: none !important;
+  }
+
+  /* The overlay takes the bottom of the picture: the camera chip and enlarge button move up */
+  .is-standard .lv-media.has-todo .lv-cam-chip,
+  .is-standard .lv-media.has-todo .lv-enlarge {
+    top: 8px;
+    bottom: auto;
   }
 
   /* A wider picture when it carries the next print, so the overlay leaves the bed in view */

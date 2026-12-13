@@ -528,3 +528,11 @@ export function fileStateText(state: HeartfeltUnit['fileState']): string {
       return 'No file yet'
   }
 }
+
+/** Toolhead indexes of slots named T0, T1…, the only ones the unload command can reach (Klipper, e.g. Snapmaker U1) */
+export function swapExtruders(slots: { label: string }[]): number[] {
+  return slots.flatMap((s) => {
+    const m = /^T(\d+)$/.exec(s.label)
+    return m ? [Number(m[1])] : []
+  })
+}

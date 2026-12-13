@@ -185,7 +185,31 @@ export interface NextPrintSuggestion {
   neededColours: number
   /** How many colours the print uses (the file's, or the website's count); 0 when unknown */
   colours: number
-  missing: { color: string; type: string | null; paletteName: string | null }[]
+  missing: FilamentWant[]
+  /** The printer's slots and the colour each needs for this print; empty when the print's colours are not known */
+  slots?: SlotPlan[]
+  /** The colours the print uses, as its file lists them */
+  modelColours?: FilamentWant[]
+  /** False when the file lists more colours than the print uses (an unsliced project): no swaps are worked out */
+  coloursChecked?: boolean
+}
+
+export interface FilamentWant {
+  color: string
+  type: string | null
+  paletteName: string | null
+}
+
+/** One of the printer's filament slots, and what the next print needs in it */
+export interface SlotPlan {
+  label: string
+  /** Loaded now; null when empty */
+  color: string | null
+  type: string | null
+  loaded: boolean
+  /** keep: holds a colour the print uses; swap: load `want` here; free: not used by the print */
+  action: 'keep' | 'swap' | 'free'
+  want: FilamentWant | null
 }
 
 /** Website order and units a printer's current file belongs to */
