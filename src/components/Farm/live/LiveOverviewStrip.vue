@@ -84,6 +84,9 @@ interface Stat {
   foldWhenZero?: boolean
 }
 
+/** Share of the running prints that should be done by the time you go and check */
+const CHECK_SHARE = 0.8
+
 const classicIcons: Record<string, string> = {
   total: 'print',
   printing: 'play_circle',
@@ -93,8 +96,15 @@ const classicIcons: Record<string, string> = {
   offline: 'cloud_off',
   attention: 'report',
   util: 'speed',
+  check: 'alarm',
   queue: 'queue'
 }
+
+const running = computed(() =>
+  props.printers
+    .filter((p) => p.enabled && p.state === 'printing' && p.remainingSeconds !== null)
+    .sort((a, b) => a.remainingSeconds! - b.remainingSeconds!)
+)
 
 const stats = computed<Stat[]>(() => {
   const enabled = props.printers.filter((p) => p.enabled)
@@ -115,6 +125,21 @@ const stats = computed<Stat[]>(() => {
     display: `${utilisation}%`,
     tone: props.classic ? undefined : utilisation >= 75 ? 'green' : utilisation >= 50 ? 'amber' : 'red',
     title: 'Printing right now, out of all enabled printers'
+  }
+  // The time to walk over: most of the running prints (not all, so one long print can't hold it back) are done
+  const timed = running.value.length
+  const doneByCheck = Math.ceil(timed * CHECK_SHARE)
+  const checkIn = timed ? running.value[doneByCheck - 1].remainingSeconds! : null
+  const average = timed ? running.value.reduce((sum, p) => sum + p.remainingSeconds!, 0) / timed : null
+  const checkStat: Stat = {
+    key: 'check',
+    label: timed ? `Check printers · ${doneByCheck} of ${timed} done` : 'Check printers',
+    value: timed,
+    display: checkIn === null ? '—' : eta(props.now, checkIn),
+    title: checkIn === null
+      ? 'No print running'
+      : `In ${duration(checkIn)}, ${doneByCheck} of ${timed} running prints will have finished. Average time left: ${duration(average!)}`,
+    dimWhenZero: true
   }
   const list: Stat[] = [
     {
@@ -138,7 +163,8 @@ const stats = computed<Stat[]>(() => {
       title: 'Printers with a red or amber alert (acknowledged ones included)',
       dimWhenZero: true
     },
-    utilisationStat
+    utilisationStat,
+    checkStat
   ]
   if (props.queueCount !== null) {
     list.push({ key: 'queue', label: 'In queue', value: props.queueCount, title: 'Jobs in the print queue', dimWhenZero: true })
@@ -147,23 +173,18 @@ const stats = computed<Stat[]>(() => {
     return [
       utilisationStat,
       { key: 'printing', label: 'Printing', value: printing, display: `${printing} / ${enabled.length}`, tone: 'green', title: 'Printing or heating up' },
-      { key: 'queue', label: 'Queue', value: props.queueCount ?? 0, display: props.queueCount === null ? '—' : undefined, title: 'Jobs in the print queue' }
+      { key: 'queue', label: 'Queue', value: props.queueCount ?? 0, display: props.queueCount === null ? '—' : undefined, title: 'Jobs in the print queue' },
+      checkStat
     ]
   }
   if (props.classic) return list
-  const order = ['total', 'printing', 'util', 'attention', 'finished', 'idle', 'queue', 'paused', 'offline']
+  const order = ['total', 'printing', 'check', 'util', 'attention', 'finished', 'idle', 'queue', 'paused', 'offline']
   return order.flatMap((key) => list.filter((stat) => stat.key === key))
 })
 
 const folds = (s: Stat) => (s.foldWhenZero || (props.classic && ['attention', 'finished', 'idle', 'queue'].includes(s.key))) && !s.value && props.activeFilter !== s.filter
 const shownStats = computed(() => stats.value.filter((s) => !folds(s)))
 const foldedStats = computed(() => stats.value.filter(folds))
-
-const running = computed(() =>
-  props.printers
-    .filter((p) => p.enabled && p.state === 'printing' && p.remainingSeconds !== null)
-    .sort((a, b) => a.remainingSeconds! - b.remainingSeconds!)
-)
 
 const nextDone = computed(() => {
   const p = running.value[0]
