@@ -5,12 +5,86 @@
     class="lv-swap"
     :class="{ 'on-dark': onDark }"
   >
-    <div
-      v-if="model.length"
-      class="lv-swap-model"
-    >
+    <!-- Two columns: the colours the model (slicer) uses, and what the printer holds -->
+    <div class="lv-swap-row lv-swap-heads">
       <span class="lv-swap-head">Model</span>
-      <span class="lv-swap-list">
+      <span class="lv-swap-head">Printer</span>
+    </div>
+
+    <!-- With a plan, each row pairs a colour the print needs with the slot it goes in -->
+    <template v-if="planned">
+      <div
+        v-for="r in rows"
+        :key="r.label"
+        class="lv-swap-row lv-swap-pair"
+        :class="`is-${r.action}`"
+        :title="r.title"
+      >
+        <span class="lv-swap-model">
+          <span
+            v-if="r.want"
+            class="lv-swap-chip"
+          >
+            <span
+              class="lv-swap-sw"
+              :style="{ background: r.want.color }"
+            />
+            <span class="lv-swap-name">{{ nameOf(r.want) }}</span>
+          </span>
+        </span>
+        <span
+          class="lv-swap-slot"
+          :class="`is-${r.action}`"
+        >
+          <span class="lv-swap-label">{{ r.label }}</span>
+          <template v-if="r.action === 'keep'">
+            <v-icon
+              size="13"
+              class="lv-swap-ok"
+              aria-hidden="true"
+            >check</v-icon>
+            <span class="lv-swap-note">loaded</span>
+          </template>
+          <template v-else>
+            <span
+              class="lv-swap-sw"
+              :class="{ 'is-empty': !r.color }"
+              :style="r.color ? { background: r.color } : null"
+            />
+            <span class="lv-swap-name">{{ r.color ? nameOf(r) : 'Empty' }}</span>
+          </template>
+        </span>
+      </div>
+      <div
+        v-for="(m, i) in unpaired"
+        :key="`m-${m.color}-${i}`"
+        class="lv-swap-row lv-swap-pair"
+        :title="colourText(m)"
+      >
+        <span class="lv-swap-model">
+          <span class="lv-swap-chip">
+            <span
+              class="lv-swap-sw"
+              :style="{ background: m.color }"
+            />
+            <span class="lv-swap-name">{{ nameOf(m) }}</span>
+          </span>
+        </span>
+        <span />
+      </div>
+      <span
+        v-if="!swaps"
+        class="lv-swap-note"
+        title="Every colour the next print needs is already loaded"
+      >no swaps</span>
+    </template>
+
+    <!-- Without one, the two lists side by side -->
+    <div
+      v-else
+      class="lv-swap-row"
+    >
+      <span class="lv-swap-model lv-swap-col">
         <span
           v-for="(m, i) in model"
           :key="`${m.color}-${i}`"
@@ -23,20 +97,8 @@
           />
           <span class="lv-swap-name">{{ nameOf(m) }}</span>
         </span>
-        <span
-          v-if="!checked"
-          class="lv-swap-note"
-          title="The unsliced project lists more colours than the print uses: slice it to see the exact swaps"
-        >project lists {{ model.length }}, swaps known once sliced</span>
       </span>
-    </div>
-
-    <div
-      v-if="rows.length"
-      class="lv-swap-slots"
-    >
-      <span class="lv-swap-head">{{ planned ? 'Uses' : 'Loaded' }}</span>
-      <span class="lv-swap-list">
+      <span class="lv-swap-col">
         <span
           v-for="r in rows"
           :key="r.label"
@@ -47,35 +109,17 @@
           <span class="lv-swap-label">{{ r.label }}</span>
           <span
             class="lv-swap-sw"
-            :class="{ 'is-empty': !r.color }"
-            :style="r.color ? { background: r.color } : null"
+            :style="{ background: r.color! }"
           />
-          <span class="lv-swap-name">{{ r.color ? nameOf(r) : 'Empty' }}</span>
-          <template v-if="r.action === 'swap' && r.want">
-            <v-icon
-              size="12"
-              aria-hidden="true"
-            >arrow_forward</v-icon>
-            <span
-              class="lv-swap-sw"
-              :style="{ background: r.want.color }"
-            />
-            <span class="lv-swap-name">{{ nameOf(r.want) }}</span>
-          </template>
-          <v-icon
-            v-else-if="r.action === 'keep'"
-            size="12"
-            class="lv-swap-ok"
-            aria-hidden="true"
-          >check</v-icon>
+          <span class="lv-swap-name">{{ nameOf(r) }}</span>
         </span>
-        <span
-          v-if="planned && !swaps"
-          class="lv-swap-note"
-          title="Every colour the next print needs is already loaded"
-        >no swaps</span>
       </span>
     </div>
+    <span
+      v-if="!checked && model.length"
+      class="lv-swap-note"
+      title="The unsliced project lists more colours than the print uses: slice it to see the exact swaps"
+    >project lists {{ model.length }}, swaps known once sliced</span>
 
     <div
       v-if="canUnload && toUnload.length"
@@ -177,6 +221,12 @@ const rows = computed(() =>
   })
 )
 
+/** Model colours no used slot is planned to hold */
+const unpaired = computed(() => {
+  const held = new Set(rows.value.map((r) => r.want?.color.toLowerCase()).filter(Boolean))
+  return model.value.filter((m) => !held.has(m.color.toLowerCase()))
+})
+
 /** Slots holding a spool that must come out for the swap */
 const toUnload = computed(() => plan.value.filter((s) => s.action === 'swap' && s.loaded && swapExtruders([s]).length))
 
@@ -200,30 +250,41 @@ function unload() {
   color: rgba(255, 255, 255, 0.8);
 }
 
-.lv-swap-actions,
-.lv-swap-list {
+.lv-swap-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 3px 6px;
 }
 
-/* The label in a column of its own, so wrapped slots line up under each other */
-.lv-swap-model,
-.lv-swap-slots {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+/* Every row shares the same two columns, so the model and printer sides line up */
+.lv-swap-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  padding: 0 3px;
+  border-radius: 5px;
+  border: 1px solid transparent;
 }
 
-.lv-swap-list {
-  flex: 1;
+.lv-swap-pair.is-swap {
+  border-color: rgb(var(--v-theme-warning));
+  font-weight: 600;
+}
+
+.lv-swap-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lv-swap-model {
   min-width: 0;
 }
 
 .lv-swap-head {
-  flex: none;
-  min-width: 46px;
   font-weight: 600;
 }
 
@@ -239,35 +300,27 @@ function unload() {
   background: repeating-linear-gradient(45deg, transparent 0 2px, rgba(127, 127, 127, 0.5) 2px 3px);
 }
 
-.lv-swap-slot {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 1px 4px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-}
-
-.lv-swap-slot.is-swap {
-  border-color: rgb(var(--v-theme-warning));
-  font-weight: 600;
-}
-
-.lv-swap-slot.is-free {
-  opacity: 0.65;
-}
-
+.lv-swap-slot,
 .lv-swap-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 3px;
+  min-width: 0;
+  padding: 1px 0;
 }
 
+/* Narrow cards wrap a long colour name rather than cut it off */
 .lv-swap-name {
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.lv-swap-sw {
+  flex: none;
 }
 
 .lv-swap-label {
+  margin-right: 1px;
   font-variant-numeric: tabular-nums;
 }
 

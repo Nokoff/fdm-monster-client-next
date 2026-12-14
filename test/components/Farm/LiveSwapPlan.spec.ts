@@ -38,7 +38,9 @@ describe('LiveSwapPlan', () => {
   it('names each colour on the card, not only on hover', () => {
     const w = mount(LiveSwapPlan, { props: { suggestion, filaments: [] }, global: { plugins: [vuetify] } })
     expect(w.get('.lv-swap-model').text()).toContain('White')
-    expect(w.findAll('.lv-swap-slot').map((s) => s.text()).join(' ')).toMatch(/T1\s*Green.*Red/)
+    expect(w.findAll('.lv-swap-pair')[1].text()).toMatch(/Red\s*T1\s*Green/)
+    // A slot that already holds its colour is not named twice
+    expect(w.findAll('.lv-swap-pair')[0].text()).toMatch(/White\s*T0\s*loaded/)
   })
 
   it('shows the model colours and the slots the print uses, marking the swap', () => {
@@ -49,7 +51,7 @@ describe('LiveSwapPlan', () => {
       'is-swap',
       'is-keep'
     ])
-    expect(w.findAll('.lv-swap-slot')[1].attributes('title')).toContain('load Red')
+    expect(w.findAll('.lv-swap-pair')[1].attributes('title')).toContain('load Red')
     expect(w.text()).not.toContain('no swaps')
     expect(w.find('.lv-swap-actions').exists()).toBe(false)
   })
@@ -66,7 +68,7 @@ describe('LiveSwapPlan', () => {
     })
     expect(w.findAll('.lv-swap-slot .lv-swap-label').map((s) => s.text())).toEqual(['AMS 2·3'])
     expect(w.get('.lv-swap-slot').classes()).toContain('is-keep')
-    expect(w.get('.lv-swap-slots').text()).toContain('Uses')
+    expect(w.get('.lv-swap-heads').text()).toMatch(/Model\s*Printer/)
     expect(w.text()).toContain('no swaps')
   })
 
