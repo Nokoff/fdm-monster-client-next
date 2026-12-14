@@ -59,7 +59,7 @@
             :icon="b.icon"
           />
           <span
-            v-if="suggestion.missing.length"
+            v-if="suggestion.missing.length && !planShown"
             class="lv-next-missing"
           >
             <v-tooltip
@@ -139,7 +139,7 @@ import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveSwapPlan from './LiveSwapPlan.vue'
 import type { LiveFilamentSlot } from '@/backend/farm.service'
-import { readinessOf, shipByText, shortUnit } from './live-model'
+import { hasSwapPlan, readinessOf, shipByText, shortUnit } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
 
 const openImage = useLiveImage()
@@ -180,7 +180,10 @@ const fullTitle = computed(() => {
 
 const shipBy = computed(() => shipByText(props.suggestion?.shipBy, props.now))
 
-const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestion) : []))
+/** The swap plan below shows each filament change, so the badge and swatches leave them to it */
+const planShown = computed(() => !props.compact && !!props.filaments && !!props.suggestion && hasSwapPlan(props.suggestion))
+
+const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestion, planShown.value) : []))
 </script>
 
 <style scoped>

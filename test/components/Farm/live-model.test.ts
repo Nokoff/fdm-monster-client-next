@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
-import type { FileOrderMatch } from '@/backend/heartfelt.service'
-import { noSpoolInNozzle, printingName, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import type { FileOrderMatch, NextPrintSuggestion } from '@/backend/heartfelt.service'
+import { noSpoolInNozzle, printingName, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -144,5 +144,26 @@ describe('printingName', () => {
   it('leaves the file name to do when no unit matched', () => {
     expect(printingName(null)).toBeNull()
     expect(printingName(order())).toBeNull()
+  })
+})
+
+describe('readinessOf', () => {
+  const red = { color: '#E53935', type: 'PLA', paletteName: 'Red' }
+  const unit = {
+    colours: 2,
+    neededColours: 2,
+    needsSlicing: false,
+    missing: [red],
+    slots: [{ label: 'T0', color: '#2D9E59', type: 'PLA', loaded: true, action: 'swap', want: red }]
+  } as NextPrintSuggestion
+
+  it('counts the filament changes', () => {
+    expect(readinessOf(unit).map((b) => b.label)).toEqual(['1 filament change'])
+  })
+
+  it('leaves them to the swap plan when it shows', () => {
+    expect(readinessOf(unit, true)).toEqual([])
+    // No plan worked out: the badge is all there is
+    expect(readinessOf({ ...unit, slots: [] }, true).map((b) => b.key)).toEqual(['filament_changes'])
   })
 })

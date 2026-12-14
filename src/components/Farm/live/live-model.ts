@@ -306,9 +306,15 @@ export interface ReadinessBadge {
   icon: string
 }
 
-export function readinessOf(s: NextPrintSuggestion): ReadinessBadge[] {
+/** The server matched the print to the printer's slots: the swap plan's Model and Printer columns show each swap */
+export function hasSwapPlan(s: NextPrintSuggestion) {
+  return !!s.slots?.length
+}
+
+/** `withPlan`: the swap plan shows beside the badges, so the filament changes are not counted again */
+export function readinessOf(s: NextPrintSuggestion, withPlan = false): ReadinessBadge[] {
   const out: ReadinessBadge[] = []
-  if (s.missing.length) {
+  if (s.missing.length && !(withPlan && hasSwapPlan(s))) {
     out.push({
       key: 'filament_changes',
       label: `${s.missing.length} filament change${s.missing.length === 1 ? '' : 's'}`,
@@ -318,7 +324,7 @@ export function readinessOf(s: NextPrintSuggestion): ReadinessBadge[] {
   }
   if (!s.colours && !s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
   // An unsliced file can't print yet, so it is never called ready
-  if (!out.length && !s.needsSlicing) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
+  if (!out.length && !s.needsSlicing && !s.missing.length) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
   return out
 }
 

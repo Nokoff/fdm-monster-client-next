@@ -560,6 +560,7 @@ import {
   pauseError,
   printingName,
   readinessOf,
+  hasSwapPlan,
   shipByText,
   shortUnit,
   shownSlots,
@@ -793,6 +794,9 @@ const todo = computed(() => {
   const verb = unit.needsSlicing ? 'slice and send this' : 'print this'
   const product = unit.shortName || unit.itemName || ''
   const name = unit.engraving || product || unit.ref
+  // The swap plan needs room: not in compact and wall views
+  const plan = compact ? null : s
+  const planShown = !!plan && hasSwapPlan(plan)
   return {
     action: finished ? `Clear the bed ${unit.needsSlicing ? 'then' : 'and'} ${verb}` : verb[0].toUpperCase() + verb.slice(1),
     tone,
@@ -800,15 +804,15 @@ const todo = computed(() => {
     detail: [`#${unit.orderNumber} ${shortUnit(unit.ref)}`, name === product ? '' : product].filter(Boolean).join(' · '),
     fullTitle: [unit.customerName, unit.ref, unit.itemName].filter(Boolean).join(' · '),
     image: sentUnit ? sentImages.value[sentUnit.ref] || undefined : props.suggestionImage,
-    badges: s ? readinessOf(s).filter((b) => b.key !== 'ready') : [],
-    swatches: s?.missing ?? [],
+    badges: s ? readinessOf(s, planShown).filter((b) => b.key !== 'ready') : [],
+    // The swap plan names each colour to load
+    swatches: planShown ? [] : s?.missing ?? [],
     shipBy: shipByText(unit.shipBy, props.now),
     // Compact and wall views have no buttons, as on the Print next row
     operationsUrl: compact ? null : unit.operationsUrl,
     // A sent unit's file is saved from the sent list under the card
     canDownload: !!s && !compact,
-    // The swap plan needs room: not in compact and wall views
-    plan: compact ? null : s
+    plan
   }
 })
 
