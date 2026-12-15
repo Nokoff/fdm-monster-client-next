@@ -563,6 +563,7 @@ import {
 import { FarmService } from '@/backend/farm.service'
 import { useSnackbar } from '@/shared/snackbar.composable'
 import { useProfileStore } from '@/store/profile.store'
+import { EARLY_STAGES, stageColor, stageLabel } from './heartfelt-stages'
 
 const snackbar = useSnackbar()
 const profile = useProfileStore()
@@ -581,25 +582,6 @@ const suggestUnit = ref<HeartfeltUnit | null>(null)
 const suggestOrder = ref<HeartfeltOrder | null>(null)
 let timer: ReturnType<typeof setInterval> | undefined
 
-const STAGES: Record<string, [string, string]> = {
-  awaiting_design: ['Awaiting design', 'grey'],
-  design_in_progress: ['Design in progress', 'grey'],
-  mesh_complete: ['Mesh done', 'blue-grey'],
-  texture_complete: ['Texture done', 'blue-grey'],
-  design_complete: ['Design done', 'blue-grey'],
-  awaiting_approval: ['Awaiting approval', 'amber'],
-  changes_requested: ['Changes requested', 'orange'],
-  design_approved: ['Design approved', 'teal'],
-  awaiting_print_approval: ['Print check', 'amber'],
-  print_fix: ['Waiting for print fix', 'deep-orange'],
-  ready_for_print: ['Ready for print', 'primary'],
-  printing: ['Printing Figurine', 'info'],
-  printing_base: ['Printing Base', 'indigo-lighten-2'],
-  qa: ['QA', 'purple'],
-  completed: ['Completed', 'success']
-}
-const stageLabel = (s: string) => STAGES[s]?.[0] ?? s
-const stageColor = (s: string) => STAGES[s]?.[1] ?? 'grey'
 
 const FILE_STATES: Record<HeartfeltFileState, [string, string]> = {
   none: ['No file', 'grey'],
@@ -674,7 +656,6 @@ const canDownload = (u: HeartfeltUnit) =>
   ['pending', 'stale', 'error'].includes(u.fileState)
 /** Printable means stage, not file: only Ready to Print units with their current file downloaded */
 const printable = (u: HeartfeltUnit) => u.stage === 'ready_for_print' && u.fileState === 'ready'
-const EARLY_STAGES = ['design_approved', 'awaiting_print_approval']
 const canPrintEarly = (u: HeartfeltUnit) =>
   profile.isAdmin &&
   EARLY_STAGES.includes(u.stage) &&
