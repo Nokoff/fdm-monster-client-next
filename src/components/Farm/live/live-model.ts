@@ -82,6 +82,8 @@ export function displayStatus(p: LivePrinter): DisplayStatus {
     if (early && p.temperatures.some(isHeating)) return 'heating'
     return 'printing'
   }
+  // The printer keeps saying "complete" until the next print; once the bed is marked clear it is ready for one
+  if (p.state === 'complete' && p.bedClear) return 'idle'
   return p.state
 }
 
@@ -230,7 +232,7 @@ export function alertsFor(p: LivePrinter): LiveAlert[] {
     }
   }
 
-  if (p.state === 'complete') {
+  if (p.state === 'complete' && !p.bedClear) {
     out.push({
       ...base,
       id: `${p.printerId}:complete:${p.fileName ?? ''}`,

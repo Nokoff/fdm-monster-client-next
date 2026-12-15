@@ -89,15 +89,19 @@ describe('LivePrinterCard next-print overlay', () => {
     missing: []
   }
 
-  function mountAt(state: LivePrinter['state'], next: typeof suggestion | null) {
+  function mountAt(
+    state: LivePrinter['state'],
+    next: typeof suggestion | null,
+    extra: { cameraSrc?: string; bedClear?: boolean } = {}
+  ) {
     return shallowMount(LivePrinterCard, {
       props: {
-        printer: { ...printer, state, printerState: null, fileName: null } as LivePrinter,
+        printer: { ...printer, state, printerState: null, fileName: null, bedClear: extra.bedClear } as LivePrinter,
         hasWaitingWork: false,
         alerts: [],
         density: 'standard',
         now: 0,
-        cameraSrc: 'camera.jpg',
+        cameraSrc: extra.cameraSrc ?? 'camera.jpg',
         cameraFailed: false,
         nextPrintsAvailable: true,
         suggestion: next,
@@ -109,16 +113,39 @@ describe('LivePrinterCard next-print overlay', () => {
     })
   }
 
-  it.each<[LivePrinter['state'], string]>([
-    ['complete', 'Clear the bed and print this'],
-    ['idle', 'Print this']
-  ])('replaces the camera with the next print of a %s printer', (state, action) => {
-    const wrapper = mountAt(state, suggestion)
+  it.each<[LivePrinter['state'], string, string]>([
+    ['complete', 'Clear the bed and print this', ''],
+    ['idle', 'Print this', 'camera.jpg']
+  ])('replaces the picture with the next print of a %s printer', (state, action, cameraSrc) => {
+    const wrapper = mountAt(state, suggestion, { cameraSrc })
     expect(wrapper.find('.lv-media').exists()).toBe(false)
     expect(wrapper.get('.lv-todo-action').text()).toBe(action)
     expect(wrapper.get('.lv-todo-name').text()).toBe('Sample Name')
     expect(wrapper.find('.lv-idle').exists()).toBe(false)
     expect(wrapper.findComponent({ name: 'LiveNextPrint' }).exists()).toBe(false)
+  })
+
+  it('keeps a finished printer\'s camera in view, with a see-through "Bed cleared" reminder', async () => {
+    const wrapper = mountAt('complete', suggestion)
+    expect(wrapper.get('.lv-media-img').attributes('src')).toBe('camera.jpg')
+    expect(wrapper.get('.lv-clear-strip').text()).toContain('Clear the bed')
+    // The next print's details move under the camera, without a second button
+    expect(wrapper.get('.lv-todo-action').text()).toBe('Clear the bed and print this')
+    expect(wrapper.find('.lv-todo-cleared').exists()).toBe(false)
+    await wrapper.get('.lv-clear-strip-btn').trigger('click')
+    expect(wrapper.emitted('bed-cleared')).toHaveLength(1)
+  })
+
+  it('offers "Bed cleared" on the next print when there is no camera', () => {
+    const wrapper = mountAt('complete', suggestion, { cameraSrc: '' })
+    expect(wrapper.find('.lv-clear-strip').exists()).toBe(false)
+    expect(wrapper.find('.lv-todo-cleared').exists()).toBe(true)
+  })
+
+  it('treats a finished printer whose bed was marked clear as ready', () => {
+    const wrapper = mountAt('complete', suggestion, { bedClear: true })
+    expect(wrapper.find('.lv-clear-strip').exists()).toBe(false)
+    expect(wrapper.get('.lv-todo-action').text()).toBe('Print this')
   })
 
   it('keeps a printing card as it was', () => {

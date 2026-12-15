@@ -158,6 +158,8 @@ export interface LivePrinter {
   camera: { id: number; sourceType: 'url' | 'bambu' | 'snapmaker'; streamURL: string | null } | null
   /** Website order and units the current file belongs to */
   order: FileOrderMatch | null
+  /** Someone marked the bed clear since the last print ended; missing from older servers */
+  bedClear?: boolean
   updatedAt: string
 }
 

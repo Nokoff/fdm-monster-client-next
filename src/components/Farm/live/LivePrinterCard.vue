@@ -250,6 +250,28 @@
           class="lv-initializing"
         >Initializing</div>
 
+        <!-- Finished: a see-through reminder over the camera, so what printed stays in view -->
+        <div
+          v-if="clearStrip"
+          class="lv-clear-strip"
+        >
+          <v-icon
+            size="18"
+            aria-hidden="true"
+          >cleaning_services</v-icon>
+          <span class="lv-clear-strip-text">Clear the bed</span>
+          <v-btn
+            v-if="!readonly"
+            size="small"
+            variant="flat"
+            class="lv-clear-strip-btn"
+            prepend-icon="check"
+            :loading="clearingBed"
+            title="The plate is empty: stop asking and let the next print start"
+            @click="emit('bed-cleared')"
+          >Bed cleared</v-btn>
+        </div>
+
         <LiveNextOverlay
           v-if="classic && todo && standardCard"
           v-bind="todo"
@@ -262,6 +284,9 @@
           :can-unload="canUnload"
           :unloading="unloading"
           @unload="(e: number[]) => emit('unload', e)"
+          :can-clear-bed="canClearBed"
+          :clearing-bed="clearingBed"
+          @bed-cleared="emit('bed-cleared')"
         />
       </div>
 
@@ -279,6 +304,9 @@
         :can-unload="canUnload"
         :unloading="unloading"
         @unload="(e: number[]) => emit('unload', e)"
+        :can-clear-bed="canClearBed && !clearStrip"
+        :clearing-bed="clearingBed"
+        @bed-cleared="emit('bed-cleared')"
       />
 
       <!-- Print info -->
@@ -626,6 +654,8 @@ const props = defineProps<{
   readonly?: boolean
   /** Toolheads are being unloaded for the next print's swap */
   unloading?: boolean
+  /** Marking the bed clear is under way */
+  clearingBed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -645,6 +675,8 @@ const emit = defineEmits<{
   'unit-drag-end': []
   /** Unload these toolheads so the next print's spools can be swapped */
   unload: [extruders: number[]]
+  /** Someone emptied the plate of a finished printer */
+  'bed-cleared': []
 }>()
 
 const sent = computed(() => props.sent ?? [])
@@ -832,7 +864,19 @@ const todo = computed(() => {
   }
 })
 
-const actionView = computed(() => !props.classic && !props.wall && !!todo.value && !band.value)
+/** Finished and the bed not yet marked clear */
+const needsClearing = computed(() => status.value === 'complete')
+const canClearBed = computed(() => needsClearing.value && !props.readonly)
+/**
+ * A finished printer with a camera keeps the camera in view, so the print on the bed can be seen, with a
+ * see-through reminder across it. The classic view's next-print overlay already carries the reminder.
+ */
+const clearStrip = computed(
+  () => needsClearing.value && hasCamera.value && !band.value && !(props.classic && standardCard.value)
+)
+const actionView = computed(
+  () => !props.classic && !props.wall && !!todo.value && !band.value && !clearStrip.value
+)
 const mediaLabels = computed(() => !props.classic && !props.wall && !actionView.value)
 
 /** Unloading for a swap: a Klipper printer (Snapmaker U1) that is not printing, for someone who may control it */
@@ -1134,6 +1178,40 @@ a.lv-order:hover {
 
 .lv-todo-oncam {
   display: none !important;
+}
+
+/* Above the camera chip and enlarge button, and see-through so the finished print shows */
+.lv-clear-strip {
+  position: absolute;
+  left: 50%;
+  bottom: 36px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 4px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lv-tone, #fb8c00) 80%, transparent);
+  background: rgba(11, 13, 16, 0.5);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+.lv-clear-strip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-clear-strip-btn {
+  background: #2e7d32 !important;
+  color: #fff !important;
+  border-radius: 999px !important;
+  text-shadow: none;
 }
 
 .lv-initializing {

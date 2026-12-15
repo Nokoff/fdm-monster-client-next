@@ -68,9 +68,19 @@
     </div>
 
     <div
-      v-if="operationsUrl || canDownload"
+      v-if="operationsUrl || canDownload || canClearBed"
       class="lv-todo-actions"
     >
+      <v-btn
+        v-if="canClearBed"
+        size="small"
+        variant="flat"
+        class="lv-todo-cleared"
+        prepend-icon="check"
+        :loading="clearingBed"
+        title="The plate is empty: stop asking and let the next print start"
+        @click="emit('bed-cleared')"
+      >Bed cleared</v-btn>
       <v-btn
         v-if="operationsUrl"
         :href="operationsUrl"
@@ -147,9 +157,12 @@ defineProps<{
   filaments?: LiveFilamentSlot[]
   canUnload?: boolean
   unloading?: boolean
+  /** Finished and not yet cleared: offer "Bed cleared" */
+  canClearBed?: boolean
+  clearingBed?: boolean
 }>()
 
-const emit = defineEmits<{ download: []; unload: [extruders: number[]] }>()
+const emit = defineEmits<{ download: []; unload: [extruders: number[]]; 'bed-cleared': [] }>()
 
 const openImage = useLiveImage()
 
@@ -183,8 +196,10 @@ function checkImage(ev: Event) {
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--lv-tone) 75%, transparent);
   border-left-width: 4px;
-  background: rgba(11, 13, 16, 0.84);
+  /* See-through, so the print on the bed shows behind it */
+  background: rgba(11, 13, 16, 0.55);
   color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .lv-todo-img {
@@ -356,6 +371,12 @@ function checkImage(ev: Event) {
 .lv-todo.is-action-view > :deep(.lv-swap) {
   border-top: 1px solid var(--lv-border-strong);
   padding-top: 10px;
+}
+
+.lv-todo-cleared {
+  background: #2e7d32 !important;
+  color: #fff !important;
+  text-shadow: none;
 }
 
 .lv-todo-dl {

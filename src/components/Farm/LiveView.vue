@@ -1792,7 +1792,8 @@ function cardProps(p: LivePrinter) {
     sentBusy: sendingRef.value,
     dragging: !!draggingRef.value,
     readonly: readonly.value,
-    unloading: !!unloadBusy[p.printerId]
+    unloading: !!unloadBusy[p.printerId],
+    clearingBed: !!bedClearBusy[p.printerId]
   }
 }
 
@@ -1802,6 +1803,7 @@ function cardEvents(p: LivePrinter) {
     'retry-camera': () => retryCamera(p),
     'toggle-pause': () => togglePause(p),
     unload: (extruders: number[]) => void unloadForSwap(p, extruders),
+    'bed-cleared': () => void markBedCleared(p),
     stop: () => {
       if (!stopping.value) stopTarget.value = p
     },
@@ -1912,6 +1914,25 @@ async function unloadForSwap(p: LivePrinter, extruders: number[]) {
     showActionError(`Could not unload ${p.name}${reason ? `: ${reason}` : ''}`)
   } finally {
     unloadBusy[p.printerId] = false
+  }
+}
+
+/** Someone emptied a finished printer's plate: the card stops asking for it and dispatch may use the printer */
+const bedClearBusy = reactive<Record<number, boolean>>({})
+async function markBedCleared(p: LivePrinter) {
+  if (bedClearBusy[p.printerId]) return
+  bedClearBusy[p.printerId] = true
+  try {
+    await FarmService.setBedClear(p.printerId, true)
+    // Shown at once; the next poll confirms it
+    const live = printers.value.find((x) => x.printerId === p.printerId)
+    if (live) live.bedClear = true
+    void loadNextPrints()
+  } catch (error) {
+    const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
+    showActionError(`Could not mark ${p.name}'s bed clear${reason ? `: ${reason}` : ''}`)
+  } finally {
+    bedClearBusy[p.printerId] = false
   }
 }
 
