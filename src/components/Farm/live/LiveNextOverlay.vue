@@ -2,7 +2,7 @@
   <!-- What a finished or idle printer needs, over its camera: the picture and base engraving of the next print -->
   <div
     class="lv-todo"
-    :class="[`tone-${tone}`, { 'is-inline': inline }]"
+    :class="[`tone-${tone}`, { 'is-inline': inline, 'is-action-view': actionView }]"
   >
     <template v-if="image && !blank.has(image)">
       <img
@@ -65,15 +65,6 @@
           :title="shipBy.title"
         >Ship {{ shipBy.text }}</span>
       </div>
-      <LiveSwapPlan
-        v-if="plan && filaments"
-        :suggestion="plan"
-        :filaments="filaments"
-        :can-unload="canUnload"
-        :unloading="unloading"
-        :on-dark="!inline"
-        @unload="(e: number[]) => emit('unload', e)"
-      />
     </div>
 
     <div
@@ -112,6 +103,15 @@
         @click="emit('download')"
       />
     </div>
+    <LiveSwapPlan
+      v-if="plan && filaments"
+      :suggestion="plan"
+      :filaments="filaments"
+      :can-unload="canUnload"
+      :unloading="unloading"
+      :on-dark="!inline"
+      @unload="(e: number[]) => emit('unload', e)"
+    />
   </div>
 </template>
 
@@ -139,6 +139,7 @@ defineProps<{
   canDownload?: boolean
   downloading?: boolean
   /** Under the camera in its own box, instead of over the picture */
+  actionView?: boolean
   inline?: boolean
   /** The suggested next print, for its swap plan; none for a unit sent here from the slicer */
   plan?: NextPrintSuggestion | null
@@ -163,7 +164,13 @@ function checkImage(ev: Event) {
 
 <style scoped>
 /* Along the bottom of the camera, so the bed above it stays in view */
+.lv-todo > :deep(.lv-swap) {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
 .lv-todo {
+  flex-wrap: wrap;
   position: absolute;
   left: 6px;
   right: 6px;
@@ -285,8 +292,9 @@ function checkImage(ev: Event) {
 }
 
 .lv-todo.is-inline .lv-todo-img {
-  width: 56px;
-  height: 56px;
+  width: clamp(52px, 19cqi, 100px);
+  height: auto;
+  aspect-ratio: 1;
   background: color-mix(in srgb, var(--lv-tone) 18%, var(--lv-surface-2));
 }
 
@@ -322,17 +330,41 @@ function checkImage(ev: Event) {
   gap: 2px;
 }
 
+/* Use the camera space for the upcoming model and keep the instructions together. */
+.lv-todo.is-action-view {
+  flex: 1 0 auto;
+  align-content: center;
+  row-gap: 14px;
+}
+
+.lv-todo.is-action-view .lv-todo-img {
+  width: 100%;
+  height: clamp(112px, 48cqi, 245px);
+  padding: 10px;
+  aspect-ratio: auto;
+}
+
+.lv-todo.is-action-view .lv-todo-action {
+  font-size: 0.82rem;
+}
+
+.lv-todo.is-action-view .lv-todo-name {
+  margin-top: 4px;
+  font-size: clamp(1.1rem, 5cqi, 1.5rem);
+}
+
+.lv-todo.is-action-view > :deep(.lv-swap) {
+  border-top: 1px solid var(--lv-border-strong);
+  padding-top: 10px;
+}
+
 .lv-todo-dl {
   background: var(--lv-tone) !important;
   color: #111 !important;
   font-weight: 600;
 }
 
-@container lvcard (max-width: 299.98px) {
-  .lv-todo.is-inline {
-    flex-wrap: wrap;
-  }
-
+@container lvcard (max-width: 399.98px) {
   .lv-todo.is-inline .lv-todo-actions {
     width: 100%;
     justify-content: flex-end;

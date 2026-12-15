@@ -13,7 +13,7 @@
       class="lv-next-row"
     >
       <img
-        v-if="image && !compact && !blank.has(image)"
+        v-if="image && !blank.has(image)"
         :src="image"
         :alt="name"
         class="lv-next-img is-zoomable"
@@ -94,14 +94,6 @@
             :title="shipBy.title"
           >Ship by {{ shipBy.text }}</span>
         </div>
-        <LiveSwapPlan
-          v-if="!compact && filaments"
-          :suggestion="suggestion"
-          :filaments="filaments"
-          :can-unload="canUnload"
-          :unloading="unloading"
-          @unload="(e: number[]) => emit('unload', e)"
-        />
       </div>
       <div
         v-if="!compact"
@@ -129,6 +121,14 @@
           @click="emit('download')"
         />
       </div>
+      <LiveSwapPlan
+        v-if="!compact && filaments"
+        :suggestion="suggestion"
+        :filaments="filaments"
+        :can-unload="canUnload"
+        :unloading="unloading"
+        @unload="(e: number[]) => emit('unload', e)"
+      />
     </div>
   </div>
 </template>
@@ -189,9 +189,13 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 <style scoped>
 .lv-next {
   margin: 6px 10px 2px;
-  padding: 6px 8px;
+  padding: 9px 10px;
   border-radius: 8px;
   background: var(--lv-surface-2);
+}
+
+.lv-next-row > :deep(.lv-swap) {
+  grid-column: 1 / -1;
 }
 
 .lv-next-label {
@@ -205,15 +209,17 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 }
 
 .lv-next-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
 }
 
 .lv-next-img {
-  width: 44px;
-  height: 44px;
-  flex: none;
+  width: clamp(52px, 16cqi, 84px);
+  max-height: 84px;
+  aspect-ratio: 1;
+  height: auto;
   object-fit: contain;
   border-radius: 6px;
   background: var(--lv-surface-2);
@@ -232,7 +238,7 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 }
 
 .lv-next-body {
-  flex: 1;
+  grid-column: 2;
   min-width: 0;
 }
 
@@ -297,7 +303,7 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
 
 .lv-next-actions {
   display: flex;
-  flex: none;
+  flex-direction: column;
 }
 
 .lv-next.is-compact {
@@ -331,7 +337,6 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
     padding-inline: 6px;
   }
 
-  .lv-next-img,
   .lv-next-meta {
     display: none;
   }

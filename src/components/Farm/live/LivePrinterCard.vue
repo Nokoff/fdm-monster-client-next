@@ -50,7 +50,7 @@
           >{{ typeName }}</span>
         </div>
         <a
-          v-if="printer.order && orderUrl"
+          v-if="!mediaLabels && printer.order && orderUrl"
           :href="orderUrl"
           target="_blank"
           rel="noopener noreferrer"
@@ -58,7 +58,7 @@
           :title="orderTitle"
         >#{{ printer.order.orderNumber }}</a>
         <span
-          v-else-if="printer.order"
+          v-else-if="!mediaLabels && printer.order"
           class="lv-order"
           :title="orderTitle"
         >#{{ printer.order.orderNumber }}</span>
@@ -156,9 +156,22 @@
 
       <!-- Camera or model preview with status overlays -->
       <div
+        v-if="!actionView"
         class="lv-media"
         :class="{ 'has-todo': todo }"
       >
+        <div v-if="mediaLabels && (printer.order || completion)" class="lv-corners">
+          <component
+            :is="orderUrl ? 'a' : 'span'"
+            v-if="printer.order"
+            class="lv-order"
+            :href="orderUrl ?? undefined"
+            :target="orderUrl ? '_blank' : undefined"
+            rel="noopener noreferrer"
+            :title="orderTitle"
+          >#{{ printer.order.orderNumber }}</component>
+          <span v-if="completion" class="lv-eta">ETA {{ completion.label }}</span>
+        </div>
         <img
           v-if="cameraSrc && !cameraFailed"
           :src="cameraSrc"
@@ -257,6 +270,7 @@
         v-bind="todo"
         inline
         class="lv-todo-under"
+        :action-view="actionView && layout === 'grid'"
         :can-download="!readonly && todo.canDownload"
         :downloading="downloading"
         @download="emit('download')"
@@ -339,7 +353,7 @@
               >{{ duration(printer.remainingSeconds) }}<span class="lv-left-unit"> left</span></span>
             </div>
             <div
-              v-if="completion"
+              v-if="completion && !mediaLabels"
               class="lv-completion"
               title="Expected completion"
             ><v-icon size="15" aria-hidden="true">flag</v-icon><span class="lv-word">Done ~</span><strong>{{ completion.day }} {{ completion.time }}</strong></div>
@@ -553,6 +567,7 @@ import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
   clockTime,
+  eta,
   displayStatus,
   duration,
   isHeating,
@@ -679,6 +694,7 @@ const completion = computed(() => {
   const done = props.now + remainingSeconds * 1000
   return {
     day: new Date(done).toLocaleDateString([], { weekday: 'short' }),
+    label: eta(props.now, remainingSeconds),
     time: clockTime(done)
   }
 })
@@ -815,6 +831,9 @@ const todo = computed(() => {
     plan
   }
 })
+
+const actionView = computed(() => !props.classic && !props.wall && !!todo.value && !band.value)
+const mediaLabels = computed(() => !props.classic && !props.wall && !actionView.value)
 
 /** Unloading for a swap: a Klipper printer (Snapmaker U1) that is not printing, for someone who may control it */
 const canUnload = computed(
@@ -1445,6 +1464,10 @@ a.lv-unit {
 }
 
 /* Controls */
+.layout-grid .lv-controls {
+  margin-top: auto;
+}
+
 .lv-controls {
   display: flex;
   align-items: center;
@@ -1900,11 +1923,50 @@ a.lv-unit {
   }
 }
 
-/* The operator grid gives the camera a full-height column as soon as the job fits beside it. */
-@container lvcard (min-width: 300px) {
-  .layout-grid:not(.is-wall, .is-classic) .lv-card-body {
+.lv-corners {
+  position: absolute;
+  inset: 8px 8px auto;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.lv-corners > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(9 14 22 / 84%);
+  color: white;
+  font-size: clamp(0.8rem, 4cqi, 1.1rem);
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-corners a.lv-order {
+  pointer-events: auto;
+  color: white;
+}
+
+.lv-eta {
+  margin-left: auto;
+}
+
+.lv-card:not(.is-classic, .is-wall) .lv-todo-under {
+  margin: 0 10px 6px;
+  min-height: 108px;
+}
+
+/* Keep both corner labels legible before splitting the card. */
+@container lvcard (min-width: 600px) {
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-card-body {
     display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
     grid-template-areas:
       "head head"
       "flag flag"
@@ -1917,32 +1979,32 @@ a.lv-unit {
     padding-bottom: 5px;
   }
 
-  .layout-grid:not(.is-wall, .is-classic) .lv-head { grid-area: head; padding-inline: 0; }
-  .layout-grid:not(.is-wall, .is-classic) .lv-flag { grid-area: flag; margin-inline: 0; }
-  .layout-grid:not(.is-wall, .is-classic) .lv-info { grid-area: info; padding: 4px 0; min-width: 0; }
-  .layout-grid:not(.is-wall, .is-classic) .lv-strip { grid-area: strip; padding: 2px 0; }
-  .layout-grid:not(.is-wall, .is-classic) .lv-todo-under { grid-area: next; margin-top: 6px; }
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-head { grid-area: head; padding-inline: 0; }
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-flag { grid-area: flag; margin-inline: 0; }
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-info { grid-area: info; padding: 4px 0; min-width: 0; }
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-strip { grid-area: strip; padding: 2px 0; }
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-todo-under { grid-area: next; margin-top: 6px; }
 
-  .layout-grid:not(.is-wall, .is-classic) .lv-media {
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-media {
     grid-area: media;
     aspect-ratio: auto;
-    min-height: 112px;
+    min-height: 165px;
     border: 1px solid var(--lv-border);
     border-radius: 6px;
     overflow: hidden;
   }
 
-  .layout-grid:not(.is-wall, .is-classic) .lv-figures {
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-figures {
     flex-wrap: wrap;
     column-gap: 6px;
   }
 
-  .layout-grid:not(.is-wall, .is-classic) .lv-word {
+  .layout-grid:not(.is-wall, .is-classic):has(.lv-media) .lv-word {
     display: none;
   }
 }
 
-@container lvcard (min-width: 450px) {
+@container lvcard (min-width: 760px) {
   .layout-grid.has-model:not(.is-wall, .is-classic) .lv-info {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(56px, 32%);

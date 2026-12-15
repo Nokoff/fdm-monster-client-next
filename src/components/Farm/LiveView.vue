@@ -2340,8 +2340,8 @@ onUnmounted(() => {
   --lv-gap: clamp(6px, 0.7vw, 12px);
   display: grid;
   gap: var(--lv-gap);
-  /* Each card is as tall as its own content */
-  align-items: start;
+  /* Match the tallest printer in each row and allow long swap plans to grow. */
+  align-items: stretch;
 }
 
 /* Data that stopped updating: dim the cards so nobody trusts a frozen picture */

@@ -54,6 +54,15 @@ describe('LivePrinterCard picture', () => {
     expect(wrapper.get('.lv-cam-chip').text()).toBe('Camera')
   })
 
+  it('places the linked order and ETA inside the viewport', async () => {
+    const wrapper = mount()
+    const order = { orderNumber: '61', units: [{ ref: 'ORD-61-1', operationsUrl: '/orders/61' }] }
+    await wrapper.setProps({ printer: { ...printer, order } as unknown as LivePrinter })
+    expect(wrapper.get('.lv-media a.lv-order').attributes('href')).toBe('/orders/61')
+    expect(wrapper.get('.lv-media .lv-eta').text()).toMatch(/^ETA .+/)
+    expect(wrapper.find('.lv-head .lv-order').exists()).toBe(false)
+  })
+
   it.each([
     ['there is no camera', { cameraSrc: '' }],
     ['the camera stopped responding', { cameraFailed: true }]
@@ -103,8 +112,9 @@ describe('LivePrinterCard next-print overlay', () => {
   it.each<[LivePrinter['state'], string]>([
     ['complete', 'Clear the bed and print this'],
     ['idle', 'Print this']
-  ])('puts the next print over the camera of a %s printer', (state, action) => {
+  ])('replaces the camera with the next print of a %s printer', (state, action) => {
     const wrapper = mountAt(state, suggestion)
+    expect(wrapper.find('.lv-media').exists()).toBe(false)
     expect(wrapper.get('.lv-todo-action').text()).toBe(action)
     expect(wrapper.get('.lv-todo-name').text()).toBe('Sample Name')
     expect(wrapper.find('.lv-idle').exists()).toBe(false)
