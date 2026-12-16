@@ -568,6 +568,16 @@
           @drag-start="(ref: string) => (draggingRef = ref)"
           @drag-end="draggingRef = null"
         />
+        <!-- Paid units still before Ready to Print on the website -->
+        <LiveNotReadyQueue
+          v-show="!queueCollapsed || wall || classic"
+          v-model:expanded="notReadyExpanded"
+          :entries="notReadyEntries"
+          :images="unitImages"
+          :wall="wall"
+          :readonly="readonly"
+          :now="now"
+        />
       </aside>
     </div>
 
@@ -772,6 +782,7 @@ import LiveOverviewStrip from './live/LiveOverviewStrip.vue'
 import LiveAlertPanel from './live/LiveAlertPanel.vue'
 import LivePrinterCard from './live/LivePrinterCard.vue'
 import LiveReadyQueue from './live/LiveReadyQueue.vue'
+import LiveNotReadyQueue from './live/LiveNotReadyQueue.vue'
 import LiveSoundMenu from './live/LiveSoundMenu.vue'
 import LiveResumeDelay from './live/LiveResumeDelay.vue'
 import {
@@ -793,6 +804,7 @@ import {
   pauseError,
   SEVERITY_RANK,
   readyQueue,
+  notReadyQueue,
   worstSeverity,
   type LiveAlert,
   type ReadyQueueEntry
@@ -1311,10 +1323,18 @@ async function loadReadyQueue() {
   }
 }
 
-const readyQueueEntries = computed(() => {
-  const onPrinter = new Set(printers.value.flatMap((p) => p.order?.units.map((u) => u.ref) ?? []))
-  return readyQueue(webOrders.value, onPrinter)
-})
+const unitsOnPrinters = computed(
+  () => new Set(printers.value.flatMap((p) => p.order?.units.map((u) => u.ref) ?? []))
+)
+
+const readyQueueEntries = computed(() => readyQueue(webOrders.value, unitsOnPrinters.value))
+
+/** Paid units the website has not put at Ready to Print yet, listed under the queue */
+const notReadyEntries = computed(() => notReadyQueue(webOrders.value, unitsOnPrinters.value))
+const notReadyExpanded = ref(false)
+const visibleNotReady = computed(() =>
+  notReadyExpanded.value && !wall.value ? notReadyEntries.value : notReadyEntries.value.slice(0, wall.value ? 6 : 8)
+)
 
 // ---- Sent from the slicer: Ready to Print units dropped on a printer card ---------------------------------
 
@@ -1707,9 +1727,15 @@ const visibleReadyEntries = computed(() =>
     : upNextEntries.value.slice(0, readyQueueLimit.value)
 )
 
-watch([visibleReadyEntries, readyQueueEntries, nextPrints, now], () => {
-  const candidates = new Map(readyQueueEntries.value.map((entry) => [entry.ref, entry.fileStorageId]))
+watch([visibleReadyEntries, readyQueueEntries, visibleNotReady, nextPrints, now], () => {
+  const candidates = new Map<string, string | null>(
+    readyQueueEntries.value.map((entry) => [entry.ref, entry.fileStorageId])
+  )
   const shown = new Set(visibleReadyEntries.value.map((entry) => entry.ref))
+  for (const entry of visibleNotReady.value) {
+    shown.add(entry.ref)
+    if (!candidates.has(entry.ref)) candidates.set(entry.ref, null)
+  }
   for (const entry of readyQueueEntries.value) {
     if (entry.sentToPrinterId) shown.add(entry.ref)
   }

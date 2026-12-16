@@ -1,5 +1,6 @@
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion } from '@/backend/heartfelt.service'
+import { STAGES, stageLabel } from '../heartfelt-stages'
 
 /**
  * Display logic for the Live page, kept apart from the components so the cards, the overview strip and the alert
@@ -523,6 +524,76 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
       a.seq - b.seq
   )
   return rows.map(({ paidAt: _p, seq: _s, ...r }) => r)
+}
+
+/** A website unit on a paid order that is still before Ready to Print (being designed, approved or prepared) */
+export interface NotReadyEntry {
+  ref: string
+  orderNumber: string
+  customerName: string
+  itemName: string | null
+  stage: string
+  stageLabel: string
+  stageTone: StatusStyle['tone']
+  shipBy: string | null
+  express: boolean
+  operationsUrl: string | null
+  colours: number
+}
+
+/** Stages before Ready to Print, in workflow order (Print Fix is listed with Ready to Print) */
+const NOT_READY_STAGES = Object.keys(STAGES).slice(0, Object.keys(STAGES).indexOf('print_fix'))
+
+const STAGE_TONE: Record<string, StatusStyle['tone']> = {
+  awaiting_approval: 'amber',
+  changes_requested: 'orange',
+  design_approved: 'teal',
+  print_prep: 'teal',
+  awaiting_print_approval: 'amber'
+}
+
+/**
+ * Units on paid orders that are not at Ready to Print yet, nearest to it first (Print check, then Preparing
+ * Print File, ...), then in the Ready to Print order: express, ship-by date, paid first, place in the order.
+ * Units already printing or printed early, or in the farm queue or on a printer, are left out.
+ */
+export function notReadyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): NotReadyEntry[] {
+  const rows: (NotReadyEntry & { step: number; paidAt: string; seq: number })[] = []
+  for (const o of orders) {
+    if (o.status !== 'paid') continue
+    for (const u of o.units) {
+      const step = NOT_READY_STAGES.indexOf(u.stage)
+      if (u.removed || step < 0) continue
+      if (u.printStatus === 'printing' || u.printStatus === 'printed') continue
+      if (ACTIVE_JOB.includes(u.jobStatus ?? '') || onPrinter.has(u.ref)) continue
+      rows.push({
+        ref: u.ref,
+        orderNumber: o.number,
+        customerName: o.customerName,
+        itemName: u.itemName,
+        stage: u.stage,
+        stageLabel: stageLabel(u.stage),
+        stageTone: STAGE_TONE[u.stage] ?? 'grey',
+        shipBy: o.shipBy,
+        express: o.priority === 'express',
+        operationsUrl: u.operationsUrl,
+        colours: u.route?.colours ?? u.colourCount ?? 0,
+        step,
+        paidAt: o.paidAt ?? '',
+        seq: u.labelSeq ?? Number(u.ref.split('-').pop())
+      })
+    }
+  }
+  rows.sort(
+    (a, b) =>
+      b.step - a.step ||
+      Number(b.express) - Number(a.express) ||
+      (a.shipBy ?? '9999').localeCompare(b.shipBy ?? '9999') ||
+      a.paidAt.localeCompare(b.paidAt) ||
+      a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true }) ||
+      a.seq - b.seq
+  )
+  return rows.map(({ step: _t, paidAt: _p, seq: _s, ...r }) => r)
 }
 
 /** Why a queued unit's 3MF cannot be downloaded yet, in plain words */

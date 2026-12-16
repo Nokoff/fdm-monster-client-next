@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HeartfeltOrder, HeartfeltUnit } from '@/backend/heartfelt.service'
-import { readyQueue } from '@/components/Farm/live/live-model'
+import { notReadyQueue, readyQueue } from '@/components/Farm/live/live-model'
 
 // Made-up orders only
 function unit(ref: string, over: Partial<HeartfeltUnit> = {}): HeartfeltUnit {
@@ -101,5 +101,42 @@ describe('readyQueue', () => {
       ['ORD-0001-1', 4],
       ['ORD-0001-2', null]
     ])
+  })
+})
+
+describe('notReadyQueue', () => {
+  it('lists paid units before Ready to Print, nearest to ready first, then by priority', () => {
+    const q = notReadyQueue(
+      [
+        order('0001', [
+          unit('ORD-0001-1', { stage: 'awaiting_design' }),
+          unit('ORD-0001-2', { stage: 'awaiting_print_approval' }),
+          unit('ORD-0001-3'),
+          unit('ORD-0001-4', { stage: 'print_fix' })
+        ]),
+        order('0002', [unit('ORD-0002-1', { stage: 'awaiting_design' })], { priority: 'express' }),
+        order('0003', [unit('ORD-0003-1', { stage: 'print_prep' })])
+      ],
+      new Set()
+    )
+    expect(q.map((e) => e.ref)).toEqual(['ORD-0001-2', 'ORD-0003-1', 'ORD-0002-1', 'ORD-0001-1'])
+    expect(q[0].stageLabel).toBe('Print check')
+  })
+
+  it('leaves out units printed early, queued, on a printer, removed or in cancelled orders', () => {
+    const q = notReadyQueue(
+      [
+        order('0001', [
+          unit('ORD-0001-1', { stage: 'print_prep', printStatus: 'printed' }),
+          unit('ORD-0001-2', { stage: 'print_prep', jobStatus: 'PRINTING' }),
+          unit('ORD-0001-3', { stage: 'print_prep' }),
+          unit('ORD-0001-4', { stage: 'print_prep', removed: true }),
+          unit('ORD-0001-5', { stage: 'design_approved' })
+        ]),
+        order('0002', [unit('ORD-0002-1', { stage: 'print_prep' })], { status: 'cancelled' })
+      ],
+      new Set(['ORD-0001-3'])
+    )
+    expect(q.map((e) => e.ref)).toEqual(['ORD-0001-5'])
   })
 })
