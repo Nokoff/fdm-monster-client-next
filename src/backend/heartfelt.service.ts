@@ -89,6 +89,9 @@ export interface HeartfeltUnit {
   /** The printer the operator sent the file to from the slicer (dragged onto its Live card), until it starts */
   sentToPrinterId?: number | null
   sentToAt?: string | null
+  /** Expected print time for a unit still to print: the file's slicer time, else the farm's recent average */
+  printSeconds?: number | null
+  printSecondsFrom?: 'file' | 'average' | null
   warnings: HeartfeltUnitWarning[]
   /** Which printer models take its colour count (each printer's colour range on the Farm page) */
   route?: HeartfeltUnitRoute

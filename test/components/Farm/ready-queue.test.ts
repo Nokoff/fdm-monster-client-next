@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HeartfeltOrder, HeartfeltUnit } from '@/backend/heartfelt.service'
-import { notReadyQueue, readyQueue } from '@/components/Farm/live/live-model'
+import { notReadyQueue, readyQueue, startByCountdown } from '@/components/Farm/live/live-model'
 
 // Made-up orders only
 function unit(ref: string, over: Partial<HeartfeltUnit> = {}): HeartfeltUnit {
@@ -138,5 +138,34 @@ describe('notReadyQueue', () => {
       new Set(['ORD-0001-3'])
     )
     expect(q.map((e) => e.ref)).toEqual(['ORD-0001-5'])
+  })
+})
+
+describe('startByCountdown', () => {
+  // Local time, like the page: the ship-by day starts at local midnight
+  const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime()
+
+  it('counts down to the ship-by day less the print time', () => {
+    // Ship by 20 Dec, 12h print: must start by 19 Dec 12:00
+    const c = startByCountdown('2026-12-20', 12 * 3600, 'average', at(2026, 12, 17, 9, 30))
+    expect(c).toMatchObject({ text: 'Start in 2d 2h', tone: null, late: false })
+    expect(c!.title).toContain('average of recent figurine prints')
+  })
+
+  it('turns amber inside the last day and red once the start time has passed', () => {
+    expect(startByCountdown('2026-12-20', 12 * 3600, 'file', at(2026, 12, 19, 7, 15))).toMatchObject({
+      text: 'Start in 4h 45m',
+      tone: 'amber'
+    })
+    expect(startByCountdown('2026-12-20', 12 * 3600, 'file', at(2026, 12, 19, 15))).toMatchObject({
+      text: '3h 0m late to start',
+      tone: 'red',
+      late: true
+    })
+  })
+
+  it('shows nothing without a ship-by date or a print time', () => {
+    expect(startByCountdown(null, 3600, 'file', Date.now())).toBeNull()
+    expect(startByCountdown('2026-12-20', null, null, Date.now())).toBeNull()
   })
 })

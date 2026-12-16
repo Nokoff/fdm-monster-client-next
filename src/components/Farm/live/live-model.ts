@@ -409,6 +409,45 @@ export function shipByText(value: string | null | undefined, now: number): { tex
   return { text, tone: days < 0 ? 'red' : days <= 2 ? 'amber' : null, title: `Ship by ${value} (${when})` }
 }
 
+/** "2d 5h", "5h 12m" or "42m" */
+export function shortDuration(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  const d = Math.floor(minutes / 1440)
+  const h = Math.floor((minutes % 1440) / 60)
+  const m = minutes % 60
+  if (d) return `${d}d ${h}h`
+  if (h) return `${h}h ${m}m`
+  return `${m}m`
+}
+
+/**
+ * Countdown to the latest time a unit can start printing and still be done before its ship-by day: the start of
+ * the ship-by date (local time) less its print time. Red once that time has passed, amber inside the last day.
+ */
+export function startByCountdown(
+  shipBy: string | null | undefined,
+  printSeconds: number | null | undefined,
+  printSecondsFrom: 'file' | 'average' | null | undefined,
+  now: number
+): { text: string; tone: StatusStyle['tone'] | null; title: string; late: boolean } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(shipBy ?? '')
+  if (!m || !printSeconds || printSeconds <= 0) return null
+  const shipDay = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
+  const startBy = shipDay - printSeconds * 1000
+  const left = startBy - now
+  const at = new Date(startBy).toLocaleString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+  const source = printSecondsFrom === 'file' ? "the file's slicer time" : 'the average of recent figurine prints'
+  const title = `Start by ${at} to finish before the ship-by day. Print time about ${shortDuration(printSeconds * 1000)}, from ${source}.`
+  if (left <= 0) return { text: `${shortDuration(-left)} late to start`, tone: 'red', title, late: true }
+  return { text: `Start in ${shortDuration(left)}`, tone: left < 86_400_000 ? 'amber' : null, title, late: false }
+}
+
 /** Bed and the nozzle in use; everything else goes in the tooltip */
 export function splitTemperatures(p: LivePrinter) {
   const temps = p.temperatures
@@ -457,6 +496,8 @@ export interface ReadyQueueEntry {
   printFix: boolean
   /** The printer it was sent to from the slicer (dropped on that printer's Live card), until it starts */
   sentToPrinterId: number | null
+  printSeconds: number | null
+  printSecondsFrom: 'file' | 'average' | null
 }
 
 /** Drag-and-drop payload type for a Ready to Print unit (the value is its ref) */
@@ -510,6 +551,8 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         reprint: u.printStatus === 'failed' && !printFix,
         printFix,
         sentToPrinterId: u.sentToPrinterId ?? null,
+        printSeconds: u.printSeconds ?? null,
+        printSecondsFrom: u.printSecondsFrom ?? null,
         paidAt: o.paidAt ?? '',
         seq: u.labelSeq ?? Number(u.ref.split('-').pop())
       })
@@ -539,6 +582,8 @@ export interface NotReadyEntry {
   express: boolean
   operationsUrl: string | null
   colours: number
+  printSeconds: number | null
+  printSecondsFrom: 'file' | 'average' | null
 }
 
 /** Stages before Ready to Print, in workflow order (Print Fix is listed with Ready to Print) */
@@ -578,6 +623,8 @@ export function notReadyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>):
         express: o.priority === 'express',
         operationsUrl: u.operationsUrl,
         colours: u.route?.colours ?? u.colourCount ?? 0,
+        printSeconds: u.printSeconds ?? null,
+        printSecondsFrom: u.printSecondsFrom ?? null,
         step,
         paidAt: o.paidAt ?? '',
         seq: u.labelSeq ?? Number(u.ref.split('-').pop())

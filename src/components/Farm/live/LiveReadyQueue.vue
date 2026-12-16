@@ -157,6 +157,12 @@
               v-else-if="!e.express && !e.printFix && !e.reprint"
               class="lv-rq-meta is-none"
             >No date</span>
+            <LiveStartBy
+              :ship-by="e.shipBy"
+              :print-seconds="e.printSeconds"
+              :print-seconds-from="e.printSecondsFrom"
+              :now="now"
+            />
           </div>
           <div class="lv-rq-badges lv-rq-dest">
             <span
@@ -312,6 +318,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { HeartfeltService, type PrinterSuggestion } from '@/backend/heartfelt.service'
+import LiveStartBy from './LiveStartBy.vue'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import {
   fileStateText,

@@ -79,6 +79,12 @@
               :class="shipBy(e)!.tone ? `is-ship tone-${shipBy(e)!.tone}` : null"
               :title="shipBy(e)!.title"
             >Ship by {{ shipBy(e)!.text }}</span>
+            <LiveStartBy
+              :ship-by="e.shipBy"
+              :print-seconds="e.printSeconds"
+              :print-seconds-from="e.printSecondsFrom"
+              :now="now"
+            />
             <span
               v-if="e.colours"
               class="lv-nr-meta"
@@ -116,6 +122,7 @@
 
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
+import LiveStartBy from './LiveStartBy.vue'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import { shipByText, shortUnit, type NotReadyEntry } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
