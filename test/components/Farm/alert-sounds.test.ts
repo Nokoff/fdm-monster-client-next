@@ -40,6 +40,21 @@ describe('createAlertWatcher', () => {
     expect(update(all, {}, 10_000)).toEqual([])
   })
 
+  it('does not repeat itself about a printer that was away for a while', () => {
+    const update = createAlertWatcher()
+    const done = alertsFor(printer({ state: 'complete', fileName: 'a.gcode' }))
+    const away = alertsFor(printer({ online: false }))
+    update([], {}, 0)
+    expect(update(done, {}, 5000)).toEqual(done)
+    update(away, {}, 10_000)
+    expect(update(away, {}, 200_000)).toEqual(away)
+    expect(update(done, {}, 205_000)).toEqual([])
+    // Finished again later: that is a new print
+    update([], {}, 210_000)
+    update([], {}, 280_000)
+    expect(update(done, {}, 285_000)).toEqual(done)
+  })
+
   it('does not sound an acknowledged alert', () => {
     const update = createAlertWatcher()
     update([], {}, 0)

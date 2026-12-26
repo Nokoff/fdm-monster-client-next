@@ -92,11 +92,11 @@ describe('LivePrinterCard next-print overlay', () => {
   function mountAt(
     state: LivePrinter['state'],
     next: typeof suggestion | null,
-    extra: { cameraSrc?: string; bedClear?: boolean } = {}
+    extra: { cameraSrc?: string; bedClear?: boolean; printerType?: number } = {}
   ) {
     return shallowMount(LivePrinterCard, {
       props: {
-        printer: { ...printer, state, printerState: null, fileName: null, bedClear: extra.bedClear } as LivePrinter,
+        printer: { ...printer, state, printerState: null, fileName: null, bedClear: extra.bedClear, printerType: extra.printerType ?? 1 } as LivePrinter,
         hasWaitingWork: false,
         alerts: [],
         density: 'standard',
@@ -109,7 +109,7 @@ describe('LivePrinterCard next-print overlay', () => {
         downloading: false,
         canViewPrinter: true
       },
-      global: { plugins: [createVuetify()], stubs: { LiveNextOverlay: false } }
+      global: { plugins: [createVuetify()], stubs: { LiveNextOverlay: false, VBtn: { template: '<button><slot /></button>' } } }
     })
   }
 
@@ -146,6 +146,20 @@ describe('LivePrinterCard next-print overlay', () => {
     const wrapper = mountAt('complete', suggestion, { bedClear: true })
     expect(wrapper.find('.lv-clear-strip').exists()).toBe(false)
     expect(wrapper.get('.lv-todo-action').text()).toBe('Print this')
+  })
+
+  it('asks for the bed to be cleared after a cancelled print', async () => {
+    const wrapper = mountAt('cancelled', suggestion)
+    expect(wrapper.get('.lv-todo-action').text()).toBe('Clear the bed and print this')
+    await wrapper.get('.lv-clear-strip-btn').trigger('click')
+    expect(wrapper.emitted('bed-cleared')).toHaveLength(1)
+  })
+
+  it('lets a Bambu printer be freed after a failed print, which it reports until the next one', () => {
+    const cleared = (printerType: number) =>
+      mountAt('error', null, { printerType }).findAll('.lv-controls button').some((b) => b.text() === 'Bed cleared')
+    expect(cleared(3)).toBe(true)
+    expect(cleared(1)).toBe(false)
   })
 
   it('keeps a printing card as it was', () => {

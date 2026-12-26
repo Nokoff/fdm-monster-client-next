@@ -207,9 +207,8 @@ async function routeToRedirect() {
     return
   } else {
     console.debug('[LoginForm] Redirecting to ', routePath)
-    await router.push({
-      path: routePath as string
-    })
+    // As a string: given as { path }, the router drops the query (e.g. the settings in a Stream or wall link)
+    await router.push(routePath as string)
     return
   }
 }

@@ -1,5 +1,5 @@
 import { reactive, ref, watch } from 'vue'
-import type { LiveAlert } from './live-model'
+import { heldAlerts, type LiveAlert } from './live-model'
 
 /**
  * Sounds for the Live page's alerts: a synthesised tone (Web Audio), then the alert spoken with the browser's
@@ -153,7 +153,10 @@ export function createAlertWatcher() {
       entry.sounded = true
       due.push(a)
     }
+    // A printer that drops off and comes back finished did not finish twice
+    const held = heldAlerts(present)
     for (const [id, entry] of seen) {
+      if (entry.sounded && held(id)) entry.last = now
       // One that never sounded is dropped at once, so its hold starts over if it comes back
       if (!present.has(id) && (!entry.sounded || now - entry.last > FORGET_MS)) seen.delete(id)
     }

@@ -556,6 +556,15 @@
         :aria-label="`Stop the print on ${printer.name}`"
         @click="emit('stop')"
       >Stop</v-btn>
+      <v-btn
+        v-if="canClearFailed"
+        size="small"
+        variant="tonal"
+        prepend-icon="check"
+        :loading="clearingBed"
+        title="The fault is dealt with and the plate is empty: this printer can take the next print"
+        @click="emit('bed-cleared')"
+      >Bed cleared</v-btn>
       <v-spacer />
       <v-btn
         size="small"
@@ -590,7 +599,7 @@ import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveFilamentSlots from './LiveFilamentSlots.vue'
 import LiveNextPrint from './LiveNextPrint.vue'
 import LiveNextOverlay from './LiveNextOverlay.vue'
-import { isMoonrakerType } from '@/shared/printer-types.constants'
+import { isBambuType, isMoonrakerType } from '@/shared/printer-types.constants'
 import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
@@ -599,6 +608,7 @@ import {
   displayStatus,
   duration,
   isHeating,
+  needsBedCleared,
   noSpoolInNozzle,
   pauseError,
   printingName,
@@ -812,7 +822,7 @@ const idleText = computed(() => {
     case 'complete':
       return 'Finished · clear the bed for the next print'
     case 'cancelled':
-      return 'Print cancelled · available'
+      return 'Print cancelled · clear the bed for the next print'
     case 'error':
       return p.stateText || p.error || 'Printer error'
     case 'unknown':
@@ -827,7 +837,7 @@ const idleText = computed(() => {
  * takes the place of the text under the camera and of the Print next row.
  */
 const todo = computed(() => {
-  const finished = status.value === 'complete'
+  const finished = needsBedCleared(status.value)
   if (!finished && status.value !== 'idle') return null
   const sentUnit = sent.value[0]
   const s = sentUnit ? null : props.suggestion
@@ -864,9 +874,13 @@ const todo = computed(() => {
   }
 })
 
-/** Finished and the bed not yet marked clear */
-const needsClearing = computed(() => status.value === 'complete')
+/** Finished or cancelled, and the bed not yet marked clear */
+const needsClearing = computed(() => needsBedCleared(status.value))
 const canClearBed = computed(() => needsClearing.value && !props.readonly)
+/** A Bambu printer keeps reporting a failed print until its next one: clearing the bed is what frees it */
+const canClearFailed = computed(
+  () => status.value === 'error' && isBambuType(props.printer.printerType) && !props.readonly
+)
 /**
  * A finished printer with a camera keeps the camera in view, so the print on the bed can be seen, with a
  * see-through reminder across it. The classic view's next-print overlay already carries the reminder.

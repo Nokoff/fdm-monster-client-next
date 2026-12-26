@@ -150,8 +150,8 @@ const stats = computed<Stat[]>(() => {
       title: disabled ? `${enabled.length} enabled, ${disabled} disabled` : `${enabled.length} printers`
     },
     { key: 'printing', label: 'Printing', value: printing, tone: 'green', filter: 'printing', title: 'Printing or heating up', dimWhenZero: true },
-    { key: 'finished', label: 'Finished', value: count('complete'), tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished: bed needs clearing', dimWhenZero: true, urgent: !!finished },
-    { key: 'idle', label: 'Idle', value: count('idle', 'cancelled'), tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, urgent: !!idle },
+    { key: 'finished', label: 'Finished', value: count('complete', 'cancelled'), tone: finished?.tone ?? 'amber', filter: 'finished', title: finished?.action ?? 'Finished or cancelled: bed needs clearing', dimWhenZero: true, urgent: !!finished },
+    { key: 'idle', label: 'Idle', value: count('idle'), tone: idle?.tone ?? 'grey', filter: 'idle', title: idle?.action ?? 'Idle: available for a job', dimWhenZero: true, urgent: !!idle },
     { key: 'paused', label: 'Paused', value: count('paused'), tone: 'amber', filter: 'paused', title: 'Paused', dimWhenZero: true, foldWhenZero: true },
     { key: 'offline', label: 'Offline', value: count('offline', 'unknown'), tone: 'muted', filter: 'offline', title: 'Offline or status unknown', dimWhenZero: true, foldWhenZero: true },
     {

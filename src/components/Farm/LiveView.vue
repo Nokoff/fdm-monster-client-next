@@ -462,13 +462,16 @@
               @click="focusId = null"
             >All printers</v-btn>
             <v-spacer />
-            <span class="lv-focus-pos">{{ focusIndex + 1 }} / {{ visible.length }}</span>
+            <span
+              v-if="focusIndex >= 0"
+              class="lv-focus-pos"
+            >{{ focusIndex + 1 }} / {{ visible.length }}</span>
             <v-btn
               size="small"
               variant="text"
               icon="chevron_left"
               aria-label="Previous printer"
-              :disabled="visible.length < 2"
+              :disabled="visible.length < (focusIndex < 0 ? 1 : 2)"
               @click="stepFocus(-1)"
             />
             <v-btn
@@ -476,7 +479,7 @@
               variant="text"
               icon="chevron_right"
               aria-label="Next printer"
-              :disabled="visible.length < 2"
+              :disabled="visible.length < (focusIndex < 0 ? 1 : 2)"
               @click="stepFocus(1)"
             />
           </div>
@@ -510,7 +513,12 @@
         </div>
 
         <div
-          v-if="loaded && !printers.length"
+          v-if="loaded && !lastOkAt"
+          class="lv-empty"
+          role="status"
+        >{{ pollError ?? 'Server not reachable' }}. Trying again every few seconds.</div>
+        <div
+          v-else-if="loaded && !printers.length"
           class="lv-empty"
         >No printers yet. Add them on the Printers page.</div>
         <div
@@ -801,6 +809,8 @@ import {
   clockTime,
   displayStatus,
   duration,
+  heldAlerts,
+  needsBedCleared,
   pauseError,
   SEVERITY_RANK,
   readyQueue,
@@ -883,10 +893,23 @@ const DENSITIES = [
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let clockTimer: ReturnType<typeof setInterval> | undefined
 let tickTimer: ReturnType<typeof setInterval> | undefined
-const cameraFailed = reactive<Record<number, boolean>>({})
+/** When a directly linked camera stopped loading; relayed ones are retried by useCameraStills */
+const cameraFailed = reactive<Record<number, number>>({})
+const CAMERA_RETRY_MS = 30_000
 const thumbnails = reactive<Record<number, string>>({})
-const thumbnailFile: Record<number, string> = {}
+const thumbnailRequests: Record<number, { file: string; retryAt: number }> = {}
 const cameraStills = useCameraStills()
+
+/** Counts settings saved from this page: an answer asked for before a save must not put the old value back */
+let settingSaves = 0
+
+/** Loads a setting unless it is being changed here; null when the answer is out of date */
+async function loadSetting<T>(load: () => Promise<T>, saving: () => boolean): Promise<T | null> {
+  if (saving()) return null
+  const saves = settingSaves
+  const value = await load()
+  return saves === settingSaves ? value : null
+}
 
 // ---- auto-resume after power loss (farm-wide switch; the server does the watching) ----------------
 const powerLoss = ref<PowerLossResumeStatus>({ enabled: false, delaySeconds: 20, events: [] })
@@ -912,7 +935,9 @@ const powerLossTitle = computed(() => {
 
 async function loadPowerLoss() {
   try {
-    powerLoss.value = await FarmService.getPowerLossResume()
+    const status = await loadSetting(() => FarmService.getPowerLossResume(), () => powerLossSaving.value)
+    if (!status) return
+    powerLoss.value = status
     powerLossLoaded.value = true
   } catch {
     // keep the last known state; the main poll reports an unreachable server
@@ -920,6 +945,7 @@ async function loadPowerLoss() {
 }
 
 async function setPowerLossDelay(seconds: number) {
+  settingSaves++
   powerLossSaving.value = true
   try {
     powerLoss.value = await FarmService.setPowerLossResumeDelay(seconds)
@@ -931,6 +957,7 @@ async function setPowerLossDelay(seconds: number) {
 }
 
 async function setPowerLoss(enabled: boolean) {
+  settingSaves++
   powerLossSaving.value = true
   try {
     powerLoss.value = await FarmService.setPowerLossResume(enabled)
@@ -970,7 +997,9 @@ const tangleTitle = computed(() => {
 
 async function loadTangle() {
   try {
-    tangle.value = await FarmService.getTangleResume()
+    const status = await loadSetting(() => FarmService.getTangleResume(), () => tangleSaving.value)
+    if (!status) return
+    tangle.value = status
     tangleLoaded.value = true
   } catch {
     // keep the last known state
@@ -978,6 +1007,7 @@ async function loadTangle() {
 }
 
 async function setTangleDelay(seconds: number) {
+  settingSaves++
   tangleSaving.value = true
   try {
     tangle.value = await FarmService.setTangleResumeDelay(seconds)
@@ -989,6 +1019,7 @@ async function setTangleDelay(seconds: number) {
 }
 
 async function setTangle(enabled: boolean) {
+  settingSaves++
   tangleSaving.value = true
   try {
     tangle.value = await FarmService.setTangleResume(enabled)
@@ -1000,6 +1031,7 @@ async function setTangle(enabled: boolean) {
 }
 
 async function setTangleHeads(printerId: number, extruders: number[]) {
+  settingSaves++
   tangleSaving.value = true
   try {
     tangle.value = await FarmService.setTangleResumeToolheads(printerId, extruders ?? [])
@@ -1029,7 +1061,9 @@ const feederTitle = computed(() => {
 
 async function loadFeeder() {
   try {
-    feeder.value = await FarmService.getFeederResume()
+    const status = await loadSetting(() => FarmService.getFeederResume(), () => feederSaving.value)
+    if (!status) return
+    feeder.value = status
     feederLoaded.value = true
   } catch {
     // keep the last known state
@@ -1037,6 +1071,7 @@ async function loadFeeder() {
 }
 
 async function setFeederDelay(seconds: number) {
+  settingSaves++
   feederSaving.value = true
   try {
     feeder.value = await FarmService.setFeederResumeDelay(seconds)
@@ -1048,6 +1083,7 @@ async function setFeederDelay(seconds: number) {
 }
 
 async function setFeeder(enabled: boolean) {
+  settingSaves++
   feederSaving.value = true
   try {
     feeder.value = await FarmService.setFeederResume(enabled)
@@ -1059,6 +1095,7 @@ async function setFeeder(enabled: boolean) {
 }
 
 async function setFeederHeads(printerId: number, extruders: number[]) {
+  settingSaves++
   feederSaving.value = true
   try {
     feeder.value = await FarmService.setFeederResumeToolheads(printerId, extruders ?? [])
@@ -1108,14 +1145,15 @@ function aiChecks(p: AiDetectionPrinter): AiCheck[] {
 async function loadAi() {
   aiLoadedAt = Date.now()
   try {
-    const { printers } = await FarmService.getAiDetection()
-    aiPrinters.value = printers.filter((p) => !p.unsupported)
+    const answer = await loadSetting(() => FarmService.getAiDetection(), () => aiSaving.value !== null)
+    if (answer) aiPrinters.value = answer.printers.filter((p) => !p.unsupported)
   } catch {
     // keep the last known state
   }
 }
 
 async function setAi(p: AiDetectionPrinter, change: Partial<AiDetectionState>) {
+  settingSaves++
   aiSaving.value = p.printerId
   try {
     const updated = await FarmService.setAiDetection(p.printerId, change)
@@ -1157,7 +1195,8 @@ async function poll() {
       failingSince.value ??= startedAt
       // The HTTP client hides timeouts behind a generic message, so tell them apart by how long it took
       pollError.value = Date.now() - startedAt >= POLL_TIMEOUT_MS - 500 ? 'Server too slow to answer' : 'Server not reachable'
-      soundNewAlerts()
+      // Before the first answer there are no alerts yet: what the first one brings was there all along
+      if (lastOkAt.value) soundNewAlerts()
       return
     } finally {
       loaded.value = true
@@ -1166,7 +1205,9 @@ async function poll() {
     try {
       for (const p of printers.value) {
         void updateThumbnail(p)
+        if (cameraFailed[p.printerId] && Date.now() - cameraFailed[p.printerId] >= CAMERA_RETRY_MS) delete cameraFailed[p.printerId]
       }
+      closeOutdatedStop()
       cameraStills.watchCameras(
         printers.value.flatMap((p) => (p.online && p.camera && isProxiedCameraSource(p.camera.sourceType) ? [p.camera.id] : [])),
       )
@@ -1196,15 +1237,23 @@ function onVisibilityChange() {
 
 async function updateThumbnail(p: LivePrinter) {
   const key = p.hasThumbnail ? (p.fileName ?? '') : ''
-  if (thumbnailFile[p.printerId] === key) return
-  thumbnailFile[p.printerId] = key
+  const previous = thumbnailRequests[p.printerId]
+  if (previous?.file === key && previous.retryAt > Date.now()) return
+  // Offline for a moment: keep the picture, the same job is usually still there
+  if (!key && !p.online) return
+  const request = { file: key, retryAt: Infinity }
+  thumbnailRequests[p.printerId] = request
   if (thumbnails[p.printerId]) URL.revokeObjectURL(thumbnails[p.printerId])
   delete thumbnails[p.printerId]
   if (!key) return
   try {
-    thumbnails[p.printerId] = await FarmService.getLiveThumbnailUrl(p.printerId)
+    const url = await FarmService.getLiveThumbnailUrl(p.printerId)
+    // The next print started, or the page closed, while this one loaded
+    if (thumbnailRequests[p.printerId] !== request) URL.revokeObjectURL(url)
+    else thumbnails[p.printerId] = url
   } catch {
-    // no thumbnail available
+    // Often only busy starting the print: try again
+    request.retryAt = Date.now() + 60_000
   }
 }
 
@@ -1242,6 +1291,8 @@ const clock = computed(() => clockTime(now.value))
 const nextPrints = ref<Record<number, NextPrintSuggestion[]>>({})
 const nextPrintsAvailable = ref(false)
 let nextPrintsAt = 0
+let nextPrintsRequest = 0
+let nextPrintsFailures = 0
 const unitImages = reactive<Record<string, string>>({})
 const unitImageRequests = new Map<string, { fileId: string | null; retryAt: number }>()
 const downloading = ref<string | null>(null)
@@ -1250,11 +1301,16 @@ async function loadNextPrints() {
   const wantsOne = printers.value.some((p) => p.enabled && p.online && p.state !== 'error')
   if (!wantsOne || Date.now() - nextPrintsAt < 20_000) return
   nextPrintsAt = Date.now()
+  const request = ++nextPrintsRequest
   try {
-    nextPrints.value = await HeartfeltService.nextPrints()
+    const suggestions = await HeartfeltService.nextPrints()
+    if (request !== nextPrintsRequest) return
+    nextPrints.value = suggestions
     nextPrintsAvailable.value = true
+    nextPrintsFailures = 0
   } catch {
-    // website integration not configured or unreachable: no suggestions
+    // One missed answer keeps the suggestions; several in a row means the website integration is off or down
+    if (request !== nextPrintsRequest || ++nextPrintsFailures < 3) return
     nextPrints.value = {}
     nextPrintsAvailable.value = false
   }
@@ -1309,12 +1365,21 @@ const readyQueueAvailable = ref(false)
 const readyQueueStale = ref(false)
 const readyQueueExpanded = ref(false)
 let webOrdersAt = 0
+/** Counts units marked sent here, before and after each save */
+let sentChanges = 0
 
 async function loadReadyQueue() {
   if (Date.now() - webOrdersAt < 20_000) return
   webOrdersAt = Date.now()
+  const changes = sentChanges
   try {
-    webOrders.value = await HeartfeltService.orders(true)
+    const orders = await HeartfeltService.orders(true)
+    if (changes !== sentChanges || sendingRef.value) {
+      // A unit was sent meanwhile, and this answer may not know: ask again at the next poll
+      webOrdersAt = 0
+      return
+    }
+    webOrders.value = orders
     readyQueueAvailable.value = true
     readyQueueStale.value = false
   } catch {
@@ -1370,6 +1435,10 @@ const draggingSent = computed(
   () => !!draggingRef.value && readyQueueEntries.value.some((e) => e.ref === draggingRef.value && e.sentToPrinterId)
 )
 const sendingRef = ref<string | null>(null)
+// A row that left the queue mid-drag never reports the end of it, and the drop targets would stay over the cards
+watch(readyQueueEntries, (entries) => {
+  if (draggingRef.value && !entries.some((e) => e.ref === draggingRef.value)) draggingRef.value = null
+})
 
 /** Records (or with null, clears) the printer a unit was sent to from the slicer; shows it at once */
 async function markSent(unitRef: string, printerId: number | null) {
@@ -1381,6 +1450,7 @@ async function markSent(unitRef: string, printerId: number | null) {
   if (before === printerId) return
   unit.sentToPrinterId = printerId
   sendingRef.value = unitRef
+  sentChanges++
   try {
     await HeartfeltService.setSentTo(unitRef, printerId)
     // The printer it went to needs no other suggestion, and the unit is no one else's next print
@@ -1392,6 +1462,7 @@ async function markSent(unitRef: string, printerId: number | null) {
       printerId === null ? `Could not put ${unitRef} back in Up next` : `Could not mark ${unitRef} as sent`
     )
   } finally {
+    sentChanges++
     sendingRef.value = null
   }
 }
@@ -1441,6 +1512,9 @@ function trackAlerts() {
   trackUtilisation()
   const ids = new Set(allAlerts.value.map((a) => a.id))
   for (const id of ids) if (!firstSeen[id]) firstSeen[id] = Date.now()
+  // A printer that drops off for a moment still has the same issues when it is back
+  const held = heldAlerts(ids)
+  for (const id of [...Object.keys(firstSeen), ...Object.keys(acks)]) if (held(id)) ids.add(id)
   for (const id of Object.keys(firstSeen)) if (!ids.has(id) && id !== 'server') delete firstSeen[id]
   // Resolved alerts lose their acknowledgement, so the same issue coming back shows again
   prune(ids)
@@ -1505,7 +1579,9 @@ watch(
 )
 
 /** Browsers only allow sound after someone has touched the page */
-function onUserGesture() {
+function onUserGesture(e: Event) {
+  // Pressing anywhere means no drag is under way, whatever the last one reported
+  if (e.type === 'pointerdown') draggingRef.value = null
   if (soundPrefs.enabled) void unlockSound()
 }
 
@@ -1519,9 +1595,9 @@ function matchesFilter(p: LivePrinter, f: LiveFilter) {
     case 'printing':
       return s === 'printing' || s === 'heating'
     case 'finished':
-      return s === 'complete'
+      return needsBedCleared(s)
     case 'idle':
-      return s === 'idle' || s === 'cancelled'
+      return s === 'idle'
     case 'paused':
       return s === 'paused'
     case 'offline':
@@ -1717,7 +1793,14 @@ function closeEnlarge() {
   enlargedSrc.value = ''
 }
 
-const wall = ref(false)
+/** `/live?wall=1` opens the wall screen, for a TV that starts by itself; the address follows the button */
+const wall = ref(new URLSearchParams(window.location.search).get('wall') === '1')
+watch(wall, (on) => {
+  const url = new URL(window.location.href)
+  if (on) url.searchParams.set('wall', '1')
+  else url.searchParams.delete('wall')
+  window.history.replaceState(window.history.state, '', url)
+})
 const wallCameras = ref(false)
 const isFullscreen = ref(false)
 const readyQueueLimit = computed(() => (wall.value ? 8 : 10))
@@ -1792,7 +1875,7 @@ function cameraSrc(p: LivePrinter) {
 
 function retryCamera(p: LivePrinter) {
   if (!p.camera) return
-  cameraFailed[p.printerId] = false
+  delete cameraFailed[p.printerId]
   cameraStills.retry(p.camera.id)
 }
 
@@ -1825,7 +1908,7 @@ function cardProps(p: LivePrinter) {
 
 function cardEvents(p: LivePrinter) {
   return {
-    'camera-error': () => (cameraFailed[p.printerId] = true),
+    'camera-error': () => (cameraFailed[p.printerId] = Date.now()),
     'retry-camera': () => retryCamera(p),
     'toggle-pause': () => togglePause(p),
     unload: (extruders: number[]) => void unloadForSwap(p, extruders),
@@ -1854,7 +1937,7 @@ async function openEventLog(p: LivePrinter) {
   eventLogFilter.value = 'all'
   printerEventLogs.value = []
   eventLogError.value = ''
-  await loadPrinterEventLog()
+  void loadPrinterEventLog()
   eventLogRefreshTimer = window.setInterval(() => void loadPrinterEventLog(), 5000)
 }
 
@@ -1868,15 +1951,17 @@ function closeEventLog() {
 
 async function loadPrinterEventLog() {
   const target = eventLogTarget.value
-  if (!target || eventLogLoading.value) return
+  if (!target) return
   eventLogLoading.value = true
-  eventLogError.value = ''
   try {
-    printerEventLogs.value = await PrintersService.getPrinterEventLog(target.printerId)
+    const entries = await PrintersService.getPrinterEventLog(target.printerId)
+    if (eventLogTarget.value !== target) return
+    printerEventLogs.value = entries
+    eventLogError.value = ''
   } catch {
-    eventLogError.value = 'Could not load this printer’s event log.'
+    if (eventLogTarget.value === target) eventLogError.value = 'Could not load this printer’s event log.'
   } finally {
-    eventLogLoading.value = false
+    if (eventLogTarget.value === target) eventLogLoading.value = false
   }
 }
 
@@ -1909,7 +1994,8 @@ async function togglePause(p: LivePrinter) {
     if (resume) await PrintersService.resumePrintJob(p.printerId)
     else await PrintersService.pausePrintJob(p.printerId)
     // Show the new state straight away; the next poll confirms it
-    p.state = resume ? 'printing' : 'paused'
+    const live = printers.value.find((x) => x.printerId === p.printerId)
+    if (live) live.state = resume ? 'printing' : 'paused'
     setTimeout(poll, 1500)
   } catch (error) {
     const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
@@ -1933,6 +2019,7 @@ async function unloadForSwap(p: LivePrinter, extruders: number[]) {
     })
     setTimeout(() => {
       void poll()
+      nextPrintsAt = 0
       void loadNextPrints()
     }, 5000)
   } catch (error) {
@@ -1953,6 +2040,7 @@ async function markBedCleared(p: LivePrinter) {
     // Shown at once; the next poll confirms it
     const live = printers.value.find((x) => x.printerId === p.printerId)
     if (live) live.bedClear = true
+    nextPrintsAt = 0
     void loadNextPrints()
   } catch (error) {
     const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error
@@ -1964,6 +2052,19 @@ async function markBedCleared(p: LivePrinter) {
 
 const stopTarget = ref<LivePrinter | null>(null)
 const stopping = ref(false)
+
+/** The question was about a print that has ended meanwhile: a late "Stop" must not hit the next one */
+function closeOutdatedStop() {
+  const asked = stopTarget.value
+  if (!asked || stopping.value) return
+  const live = printers.value.find((p) => p.printerId === asked.printerId)
+  // A printer that is offline for a moment may still have the job
+  if (live && !live.online) return
+  if (live && (live.state === 'printing' || live.state === 'paused') && live.fileName === asked.fileName) return
+  stopTarget.value = null
+  showActionError(`The print on ${asked.name} has already ended`)
+}
+
 async function confirmStop() {
   const p = stopTarget.value
   if (!p || stopping.value) return
@@ -2008,6 +2109,7 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', onUserGesture)
   document.removeEventListener('keydown', onUserGesture)
   stopSound()
+  for (const id of Object.keys(thumbnailRequests)) delete thumbnailRequests[Number(id)]
   Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
   unitImageRequests.clear()
   Object.values(unitImages).forEach((u) => URL.revokeObjectURL(u))

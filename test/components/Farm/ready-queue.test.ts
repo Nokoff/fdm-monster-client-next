@@ -37,6 +37,17 @@ function order(number: string, units: HeartfeltUnit[], over: Partial<HeartfeltOr
 }
 
 describe('readyQueue', () => {
+  it('lists a failed print as a reprint while the website still has it at Printing', () => {
+    const q = readyQueue(
+      [order('0001', [
+        unit('ORD-0001-1', { stage: 'printing', printStatus: 'failed' }),
+        unit('ORD-0001-2', { stage: 'printing', printStatus: 'printing' })
+      ])],
+      new Set()
+    )
+    expect(q.map((e) => [e.ref, e.reprint])).toEqual([['ORD-0001-1', true]])
+  })
+
   it('puts express first, then earliest ship-by, then paid first, then unit order', () => {
     const q = readyQueue(
       [

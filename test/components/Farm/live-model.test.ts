@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, NextPrintSuggestion } from '@/backend/heartfelt.service'
-import { noSpoolInNozzle, printingName, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import { displayStatus, duration, heldAlerts, noSpoolInNozzle, printingName, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -29,7 +29,11 @@ describe('turnaroundPriority', () => {
   })
 
   it('asks to start the next unit when it is ready', () => {
-    expect(turnaroundPriority('cancelled', true, next(false), 4)).toEqual({ tone: 'amber', action: 'Start #0001 #2' })
+    expect(turnaroundPriority('idle', true, next(false), 4)).toEqual({ tone: 'amber', action: 'Start #0001 #2' })
+  })
+
+  it('has the bed cleared after a cancelled print too', () => {
+    expect(turnaroundPriority('cancelled', true, next(false), 4)?.action).toBe('Clear the bed · next: #0001 #2')
   })
 
   it('counts the units waiting when the printer has no next unit', () => {
@@ -43,6 +47,29 @@ describe('turnaroundPriority', () => {
         expect(turnaroundPriority(s, true, n, 2)?.action).not.toMatch(/queued/)
       }
     }
+  })
+})
+
+describe('displayStatus', () => {
+  const at = (state: LivePrinter['state'], bedClear: boolean) =>
+    displayStatus({ enabled: true, online: true, state, bedClear, temperatures: [] } as unknown as LivePrinter)
+
+  it.each(['complete', 'cancelled'] as const)('is idle once the bed of a %s print is cleared', (state) => {
+    expect(at(state, false)).toBe(state)
+    expect(at(state, true)).toBe('idle')
+  })
+})
+
+describe('duration', () => {
+  it('never says zero minutes', () => {
+    expect([20, 60, 3700, 90_000].map(duration)).toEqual(['<1m', '1m', '1h 1m', '1d 1h'])
+  })
+})
+
+describe('heldAlerts', () => {
+  it('remembers only the alerts of printers that are away', () => {
+    const held = heldAlerts(['1:offline', '2:paused', '3:unknown'])
+    expect(['1:complete:a', '2:complete:a', '3:paused', '11:paused'].map(held)).toEqual([true, false, true, false])
   })
 })
 

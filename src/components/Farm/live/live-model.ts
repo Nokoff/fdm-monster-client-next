@@ -1,5 +1,6 @@
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion } from '@/backend/heartfelt.service'
+import { isBambuType } from '@/shared/printer-types.constants'
 import { STAGES, stageLabel } from '../heartfelt-stages'
 
 /**
@@ -49,7 +50,7 @@ export interface NextUnit {
 
 /**
  * What a finished or idle printer needs while work is waiting, and how loudly. Orange, not red, for a finished one:
- * red stays for faults. With the printer's next unit known, the text says which one, and whether it needs slicing
+ * red stays for faults. A cancelled print leaves something on the bed too, so it counts as finished here. With the printer's next unit known, the text says which one, and whether it needs slicing
  * first; otherwise it counts the units waiting at Ready to Print.
  */
 export function turnaroundPriority(
@@ -61,13 +62,18 @@ export function turnaroundPriority(
   if (!hasWaitingWork && !next) return undefined
   const unit = next ? `#${next.orderNumber} ${shortUnit(next.ref)}` : null
   const backlog = waiting ? `${waiting} waiting at Ready to Print` : 'work is waiting'
-  if (status === 'complete') {
+  if (needsBedCleared(status)) {
     return { tone: 'orange', action: `Clear the bed · ${unit ? `next: ${unit}` : backlog}` } as const
   }
-  if (status === 'idle' || status === 'cancelled') {
+  if (status === 'idle') {
     if (!unit) return { tone: 'amber', action: `Start the next job · ${backlog}` } as const
     return { tone: 'amber', action: next!.needsSlicing ? `Slice and send ${unit}` : `Start ${unit}` } as const
   }
+}
+
+/** The last print, whole or partial, is still on the plate */
+export function needsBedCleared(status: DisplayStatus) {
+  return status === 'complete' || status === 'cancelled'
 }
 
 export function isHeating(t: { current: number | null; target: number | null }) {
@@ -83,8 +89,8 @@ export function displayStatus(p: LivePrinter): DisplayStatus {
     if (early && p.temperatures.some(isHeating)) return 'heating'
     return 'printing'
   }
-  // The printer keeps saying "complete" until the next print; once the bed is marked clear it is ready for one
-  if (p.state === 'complete' && p.bedClear) return 'idle'
+  // The printer keeps saying "complete" or "cancelled" until the next print; once the bed is marked clear it is ready
+  if ((p.state === 'complete' || p.state === 'cancelled') && p.bedClear) return 'idle'
   return p.state
 }
 
@@ -161,7 +167,9 @@ export function alertsFor(p: LivePrinter): LiveAlert[] {
       unit: null,
       title: 'Printer error',
       detail: p.stateText || p.error,
-      action: 'Clear the fault at the printer, then restart the print',
+      action: isBambuType(p.printerType)
+        ? 'Clear the fault at the printer, then restart the print or press Bed cleared on its card'
+        : 'Clear the fault at the printer, then restart the print',
       url: null
     })
   } else if (p.state === 'paused') {
@@ -289,6 +297,19 @@ function workflowAction(code: string) {
   }
 }
 
+/**
+ * Which alerts to remember although they are not showing: those of a printer that is offline or not answering
+ * properly. It says nothing about them until it is back, and then they are the same issue, not a new one.
+ */
+export function heldAlerts(currentIds: Iterable<string>): (id: string) => boolean {
+  const away: string[] = []
+  for (const id of currentIds) {
+    const m = /^(\d+:)(offline|unknown)$/.exec(id)
+    if (m) away.push(m[1])
+  }
+  return (id) => away.some((prefix) => id.startsWith(prefix))
+}
+
 /** Worst severity among the alerts that are still showing (info does not count as attention) */
 export function worstSeverity(alerts: LiveAlert[]): AlertSeverity | null {
   let worst: AlertSeverity | null = null
@@ -342,7 +363,7 @@ export function duration(seconds: number) {
   const m = Math.floor((s % 3600) / 60)
   if (d) return `${d}d ${h}h`
   if (h) return `${h}h ${m}m`
-  return `${m}m`
+  return m ? `${m}m` : '<1m'
 }
 
 export function clockTime(ms: number) {
@@ -520,7 +541,8 @@ const ACTIVE_JOB = ['QUEUED', 'PRINTING', 'PAUSED']
  * The units the website says are Ready to Print, in the order they should go: express first, then the earliest
  * ship-by date, then the order paid first, then the unit's place in the order. Units already printed, in the
  * farm queue or on a printer are left out. Units at Print Fix are in too, like a reprint: they print again once
- * the artist's fixed file is back, even if the broken one was printed already.
+ * the artist's fixed file is back, even if the broken one was printed already. A unit whose print failed is a reprint,
+ * also while the website still has it at Printing.
  */
 export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): ReadyQueueEntry[] {
   const rows: (ReadyQueueEntry & { paidAt: string; seq: number })[] = []
@@ -528,7 +550,8 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
     if (o.status !== 'paid') continue
     for (const u of o.units) {
       const printFix = u.stage === 'print_fix'
-      if (u.removed || (u.stage !== 'ready_for_print' && !printFix)) continue
+      const failedPrint = u.stage === 'printing' && u.printStatus === 'failed'
+      if (u.removed || (u.stage !== 'ready_for_print' && !printFix && !failedPrint)) continue
       if (u.printStatus === 'printing' || (u.printStatus === 'printed' && !printFix)) continue
       if (ACTIVE_JOB.includes(u.jobStatus ?? '') || onPrinter.has(u.ref)) continue
       rows.push({
