@@ -778,6 +778,7 @@ import {
 } from '@/backend/farm.service'
 import { resolveCameraStreamSrc } from '@/shared/camera-source.composable'
 import { useCameraStills } from '@/shared/camera-stills.composable'
+import { useLiveThumbnails } from '@/shared/live-thumbnails.composable'
 import { isProxiedCameraSource } from '@/models/camera-streams/camera-stream'
 import { PrintersService } from '@/backend'
 import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
@@ -896,8 +897,7 @@ let tickTimer: ReturnType<typeof setInterval> | undefined
 /** When a directly linked camera stopped loading; relayed ones are retried by useCameraStills */
 const cameraFailed = reactive<Record<number, number>>({})
 const CAMERA_RETRY_MS = 30_000
-const thumbnails = reactive<Record<number, string>>({})
-const thumbnailRequests: Record<number, { file: string; retryAt: number }> = {}
+const { thumbnails, update: updateThumbnail } = useLiveThumbnails()
 const cameraStills = useCameraStills()
 
 /** Counts settings saved from this page: an answer asked for before a save must not put the old value back */
@@ -1232,28 +1232,6 @@ function onVisibilityChange() {
   if (document.visibilityState === 'visible') {
     tick.value = Date.now()
     void poll()
-  }
-}
-
-async function updateThumbnail(p: LivePrinter) {
-  const key = p.hasThumbnail ? (p.fileName ?? '') : ''
-  const previous = thumbnailRequests[p.printerId]
-  if (previous?.file === key && previous.retryAt > Date.now()) return
-  // Offline for a moment: keep the picture, the same job is usually still there
-  if (!key && !p.online) return
-  const request = { file: key, retryAt: Infinity }
-  thumbnailRequests[p.printerId] = request
-  if (thumbnails[p.printerId]) URL.revokeObjectURL(thumbnails[p.printerId])
-  delete thumbnails[p.printerId]
-  if (!key) return
-  try {
-    const url = await FarmService.getLiveThumbnailUrl(p.printerId)
-    // The next print started, or the page closed, while this one loaded
-    if (thumbnailRequests[p.printerId] !== request) URL.revokeObjectURL(url)
-    else thumbnails[p.printerId] = url
-  } catch {
-    // Often only busy starting the print: try again
-    request.retryAt = Date.now() + 60_000
   }
 }
 
@@ -2109,8 +2087,6 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', onUserGesture)
   document.removeEventListener('keydown', onUserGesture)
   stopSound()
-  for (const id of Object.keys(thumbnailRequests)) delete thumbnailRequests[Number(id)]
-  Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
   unitImageRequests.clear()
   Object.values(unitImages).forEach((u) => URL.revokeObjectURL(u))
 })

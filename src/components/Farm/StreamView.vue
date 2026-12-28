@@ -439,6 +439,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FarmService, type LivePrinter } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
+import { useLiveThumbnails } from '@/shared/live-thumbnails.composable'
 import { clockTime, displayStatus } from './live/live-model'
 import { prefsToQuery, useStreamPrefs } from './stream/stream-prefs'
 import StreamInfo from './stream/StreamInfo.vue'
@@ -452,8 +453,7 @@ const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
 const now = ref(Date.now())
 const cameraFailed = reactive<Record<number, boolean>>({})
-const thumbnails = reactive<Record<number, string>>({})
-const thumbnailFile: Record<number, string> = {}
+const { thumbnails, update: updateThumbnail } = useLiveThumbnails()
 const cameraSources = useCameraSources()
 const resolvedCameras = new Set<number>()
 
@@ -637,20 +637,6 @@ async function retryFailedCameras() {
   }
 }
 
-async function updateThumbnail(p: LivePrinter) {
-  const key = p.hasThumbnail ? (p.fileName ?? '') : ''
-  if (thumbnailFile[p.printerId] === key) return
-  thumbnailFile[p.printerId] = key
-  if (thumbnails[p.printerId]) URL.revokeObjectURL(thumbnails[p.printerId])
-  delete thumbnails[p.printerId]
-  if (!key) return
-  try {
-    thumbnails[p.printerId] = await FarmService.getLiveThumbnailUrl(p.printerId)
-  } catch {
-    // no preview
-  }
-}
-
 const clock = computed(() => clockTime(now.value))
 
 // ---- Stage scaling ----------------------------------------------------------------------------------------
@@ -722,7 +708,6 @@ onUnmounted(() => {
   clearTimeout(rotateTimer)
   clearTimeout(celebrateTimer)
   clearTimeout(pointerTimer)
-  Object.values(thumbnails).forEach((u) => URL.revokeObjectURL(u))
 })
 </script>
 
