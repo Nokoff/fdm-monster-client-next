@@ -562,6 +562,7 @@ import {
 } from '@/backend/heartfelt.service'
 import { FarmService } from '@/backend/farm.service'
 import { useSnackbar } from '@/shared/snackbar.composable'
+import { localToday } from '@/shared/local-date'
 import { useProfileStore } from '@/store/profile.store'
 import { EARLY_STAGES, stageColor, stageLabel } from './heartfelt-stages'
 
@@ -665,7 +666,7 @@ const canPrintEarly = (u: HeartfeltUnit) =>
 const jobActive = (u: HeartfeltUnit) => !!u.jobStatus && ['QUEUED', 'PRINTING', 'PAUSED'].includes(u.jobStatus)
 const printerName = (id: number) => printers.value[id] ?? `printer ${id}`
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`
-const isLate = (o: HeartfeltOrder) => !!o.shipBy && o.shipBy < new Date().toISOString().slice(0, 10) && isOpen(o)
+const isLate = (o: HeartfeltOrder) => !!o.shipBy && o.shipBy < localToday() && isOpen(o)
 function ago(iso: string | null) {
   if (!iso) return 'never'
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000)

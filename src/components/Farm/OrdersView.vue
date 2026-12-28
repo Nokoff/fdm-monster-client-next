@@ -384,6 +384,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { FarmOrderService, OrderDto, OrderStatus } from '@/backend/farm-order.service'
 import { FileMetadata, FileStorageService } from '@/backend/file-storage.service'
 import { useSnackbar } from '@/shared/snackbar.composable'
+import { localToday } from '@/shared/local-date'
 
 interface FormItem {
   fileStorageId: string
@@ -468,7 +469,7 @@ function money(value: number | null, currency: string) {
 }
 
 function isOverdue(order: OrderDto) {
-  return !!order.dueDate && ['draft', 'queued'].includes(order.status) && order.dueDate < new Date().toISOString().slice(0, 10)
+  return !!order.dueDate && ['draft', 'queued'].includes(order.status) && order.dueDate < localToday()
 }
 
 function statusColor(status: OrderStatus) {

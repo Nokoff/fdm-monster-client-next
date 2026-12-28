@@ -295,8 +295,11 @@ const loading = ref(false)
 const dispatching = ref(false)
 const busyAction = ref<string | null>(null)
 let refreshTimer: ReturnType<typeof setInterval> | undefined
-const modelTimers = new Map<number, ReturnType<typeof setTimeout>>()
-const colourTimers = new Map<string, ReturnType<typeof setTimeout>>()
+/** Settings typed but not saved yet, by printer and field */
+const pendingSaves = new Map<string, { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }>()
+/** Order changes on their way to the server, one after the other */
+let reordering: Promise<unknown> = Promise.resolve()
+let reordersWaiting = 0
 
 
 const fileOptions = computed(() =>
@@ -355,8 +358,9 @@ function money(value: number | null, currency: string) {
 
 function formatDuration(seconds: number | null) {
   if (!seconds) return '–'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.round((seconds % 3600) / 60)
+  const total = Math.round(seconds / 60)
+  const h = Math.floor(total / 60)
+  const m = total % 60
   return h ? `${h}h ${m}m` : `${m}m`
 }
 
@@ -365,7 +369,8 @@ async function load() {
   try {
     const [p, j] = await Promise.all([FarmService.listPrinters(), FarmService.listPool()])
     printers.value = p
-    pool.value = j
+    // A list read while the order is being changed would put the rows back
+    if (!reordersWaiting) pool.value = j
   } finally {
     loading.value = false
   }
@@ -401,25 +406,27 @@ async function updatePrinter(
   await load()
 }
 
+/** Saves a typed setting shortly after typing stops, or straight away when leaving the page */
+function saveSoon(printer: FarmPrinterStatus, settings: FarmPrinterSettings, delay: number) {
+  const key = `${printer.printerId}-${Object.keys(settings)[0]}`
+  clearTimeout(pendingSaves.get(key)?.timer)
+  const save = () => {
+    pendingSaves.delete(key)
+    return updatePrinter(printer, settings)
+  }
+  pendingSaves.set(key, { timer: setTimeout(save, delay), save })
+}
+
 /** Saves a colour range box shortly after typing stops; an empty box means no limit */
 function onColoursInput(printer: FarmPrinterStatus, field: 'minColours' | 'maxColours', value: unknown) {
   const n = Number(value)
   const colours = value === '' || value === null || !Number.isFinite(n) || n < 1 ? null : Math.min(64, Math.round(n))
-  const key = `${printer.printerId}-${field}`
-  clearTimeout(colourTimers.get(key))
-  colourTimers.set(
-    key,
-    setTimeout(() => updatePrinter(printer, { [field]: colours }), 700)
-  )
+  saveSoon(printer, { [field]: colours }, 700)
 }
 
 function onModelInput(printer: FarmPrinterStatus, value: unknown) {
   const model = typeof value === 'string' ? value : ''
-  clearTimeout(modelTimers.get(printer.printerId))
-  modelTimers.set(
-    printer.printerId,
-    setTimeout(() => updatePrinter(printer, { printerModel: model || null }), 600)
-  )
+  saveSoon(printer, { printerModel: model || null }, 600)
 }
 
 async function dispatchNow() {
@@ -446,11 +453,20 @@ async function addFile() {
 }
 
 async function move(index: number, delta: number) {
-  const ids = pool.value.map((j) => j.id)
-  const [id] = ids.splice(index, 1)
-  ids.splice(index + delta, 0, id)
-  await FarmService.reorderPool(ids)
-  await load()
+  // Shown at once, so a second click moves the row from where it now is
+  const jobs = [...pool.value]
+  const [job] = jobs.splice(index, 1)
+  jobs.splice(index + delta, 0, job)
+  pool.value = jobs
+  reordersWaiting++
+  const save = reordering.then(() => FarmService.reorderPool(jobs.map((j) => j.id)))
+  reordering = save.catch(() => undefined)
+  try {
+    await save
+  } finally {
+    reordersWaiting--
+    if (!reordersWaiting) await load()
+  }
 }
 
 async function remove(job: FarmPoolJob) {
@@ -465,7 +481,9 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearInterval(refreshTimer)
-  modelTimers.forEach((t) => clearTimeout(t))
-  colourTimers.forEach((t) => clearTimeout(t))
+  pendingSaves.forEach(({ timer, save }) => {
+    clearTimeout(timer)
+    void save()
+  })
 })
 </script>
