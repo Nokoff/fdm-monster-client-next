@@ -325,6 +325,11 @@ export function heldAlerts(currentIds: Iterable<string>): (id: string) => boolea
   return (id) => away.some((prefix) => id.startsWith(prefix))
 }
 
+/** The alerts someone has to act on now: red ones, and a paused printer, which stands still until it is seen to */
+export function needsSomeoneNow(a: LiveAlert): boolean {
+  return a.severity === 'critical' || /^\d+:(paused$|pause-printer:)/.test(a.id)
+}
+
 /** Worst severity among the alerts that are still showing (info does not count as attention) */
 export function worstSeverity(alerts: LiveAlert[]): AlertSeverity | null {
   let worst: AlertSeverity | null = null

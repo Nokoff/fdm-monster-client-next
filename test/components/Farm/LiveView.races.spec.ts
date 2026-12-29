@@ -186,3 +186,34 @@ it('tries a camera that stopped loading again by itself', async () => {
   await vi.advanceTimersByTimeAsync(35_000)
   expect(vm().cardProps(vm().printers[0]).cameraFailed).toBe(false)
 })
+
+it('takes back a bed marked clear on the wrong printer', async () => {
+  const save = vi.spyOn(FarmService, 'setBedClear').mockResolvedValue({} as never)
+  live.mockImplementation(async () => [printer({ state: 'complete' }), printer({ printerId: 2, name: 'Printer 2', state: 'complete' })])
+  wrapper = mountLive()
+  await flushPromises()
+
+  await vm().markBedCleared(vm().printers[1])
+  expect(vm().bedUndo).toEqual({ printerId: 2, name: 'Printer 2' })
+  await vm().undoBedCleared()
+  expect(save.mock.calls).toEqual([[2, true], [2, false]])
+  expect(vm().printers[1].bedClear).toBe(false)
+  expect(vm().bedUndo).toBeNull()
+})
+
+it('counts the printers that need someone in the browser tab', async () => {
+  document.title = 'App'
+  live.mockImplementation(async () => [
+    printer({ state: 'paused' }),
+    printer({ printerId: 2, state: 'offline', online: false }),
+    printer({ printerId: 3, state: 'error' })
+  ])
+  wrapper = mountLive()
+  await flushPromises()
+  expect(document.title).toBe('(2) Live · App')
+  vm().ack('1:paused')
+  await flushPromises()
+  expect(document.title).toBe('(1) Live · App')
+  wrapper.unmount()
+  expect(document.title).toBe('App')
+})

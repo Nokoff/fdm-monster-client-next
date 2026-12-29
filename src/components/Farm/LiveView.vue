@@ -771,6 +771,21 @@
       color="error"
       timeout="10000"
     >{{ actionError }}</v-snackbar>
+    <v-snackbar
+      :key="bedUndo?.printerId"
+      :model-value="!!bedUndo"
+      :timeout="BED_UNDO_MS"
+      @update:model-value="(shown: boolean) => shown || (bedUndo = null)"
+    >
+      {{ bedUndo?.name }}: bed marked clear
+      <template #actions>
+        <v-btn
+          variant="flat"
+          color="primary"
+          @click="undoBedCleared"
+        >Undo</v-btn>
+      </template>
+    </v-snackbar>
   </div>
 </template>
 
@@ -815,6 +830,7 @@ import {
 } from './live/alert-sounds'
 import {
   alertsFor,
+  needsSomeoneNow,
   cleanFileName,
   clockTime,
   displayStatus,
@@ -1527,6 +1543,14 @@ function trackUtilisation() {
   lowUseShown.value = Date.now() - lowUseSince >= soundPrefs.lowUseMinutes * 60_000 ? utilisation : null
 }
 
+/** The browser tab says how many printers need someone, for when Live is behind another tab */
+const pageTitle = document.title
+watch(
+  () => allAlerts.value.filter((a) => needsSomeoneNow(a) && !acks[a.id]).length,
+  (n) => (document.title = `${n ? `(${n}) ` : ''}Live · ${pageTitle}`),
+  { immediate: true }
+)
+
 // ---- Alert sounds -------------------------------------------------------------------------------------------
 
 const soundPrefs = useSoundPrefs()
@@ -2039,6 +2063,7 @@ async function markBedCleared(p: LivePrinter) {
     // Shown at once; the next poll confirms it
     const live = printers.value.find((x) => x.printerId === p.printerId)
     if (live) live.bedClear = true
+    bedUndo.value = { printerId: p.printerId, name: p.name }
     nextPrintsAt = 0
     void loadNextPrints()
   } catch (error) {
@@ -2046,6 +2071,24 @@ async function markBedCleared(p: LivePrinter) {
     showActionError(`Could not mark ${p.name}'s bed clear${reason ? `: ${reason}` : ''}`)
   } finally {
     bedClearBusy[p.printerId] = false
+  }
+}
+
+/** Pressed on the wrong card. The server sends nothing to the printer in the first 15 seconds. */
+const BED_UNDO_MS = 12_000
+const bedUndo = ref<{ printerId: number; name: string } | null>(null)
+async function undoBedCleared() {
+  const undo = bedUndo.value
+  if (!undo) return
+  bedUndo.value = null
+  try {
+    await FarmService.setBedClear(undo.printerId, false)
+    const live = printers.value.find((x) => x.printerId === undo.printerId)
+    if (live) live.bedClear = false
+    nextPrintsAt = 0
+    void loadNextPrints()
+  } catch {
+    showActionError(`Could not undo: ${undo.name}'s bed is still marked clear. Mark it not clear on the Farm page.`)
   }
 }
 
@@ -2108,6 +2151,7 @@ onUnmounted(() => {
   document.removeEventListener('pointerdown', onUserGesture)
   document.removeEventListener('keydown', onUserGesture)
   stopSound()
+  document.title = pageTitle
   unitImageRequests.clear()
   Object.values(unitImages).forEach((u) => URL.revokeObjectURL(u))
 })

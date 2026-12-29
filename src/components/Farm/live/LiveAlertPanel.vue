@@ -132,7 +132,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { clockTime, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
+import { clockTime, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
 
 const props = defineProps<{
   alerts: LiveAlert[]
@@ -167,9 +167,9 @@ const counts = computed(() =>
 )
 
 const collapsed = computed(() => {
-  const critical = open.value.filter((a) => a.severity === 'critical')
-  if (!props.classic) return critical
-  return [...critical, ...open.value.filter((a) => a.severity === 'warning').slice(0, 3)]
+  const now = open.value.filter(needsSomeoneNow)
+  if (!props.classic) return now
+  return [...now, ...open.value.filter((a) => a.severity === 'warning' && !needsSomeoneNow(a)).slice(0, 3)]
 })
 
 const shown = computed(() => {
