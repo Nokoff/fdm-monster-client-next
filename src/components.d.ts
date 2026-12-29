@@ -123,6 +123,7 @@ declare module 'vue' {
     UploadToolbar: typeof import('./components/PrinterGrid/UploadToolbar.vue')['default']
     UserManagementSettings: typeof import('./components/Settings/UserManagementSettings.vue')['default']
     WebOrdersView: typeof import('./components/Farm/WebOrdersView.vue')['default']
+    WorkingHoursSettings: typeof import('./components/Settings/WorkingHoursSettings.vue')['default']
     YamlImportExportDialog: typeof import('./components/Generic/Dialogs/YamlImportExportDialog.vue')['default']
     YamlImportSummary: typeof import('./components/Generic/YamlImportSummary.vue')['default']
   }

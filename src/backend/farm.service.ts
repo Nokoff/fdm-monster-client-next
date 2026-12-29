@@ -180,7 +180,22 @@ export interface FarmDispatchResult {
   source: 'printer-queue' | 'farm-pool'
 }
 
+/** Whole hours of the day in which someone can clear a bed and start a print */
+export interface AttendedHours {
+  from: number
+  /** Up to 24, midnight */
+  to: number
+}
+
 export class FarmService extends BaseService {
+  static async attendedHours() {
+    return await this.get<AttendedHours>('/api/v2/farm/attended-hours')
+  }
+
+  static async updateAttendedHours(hours: AttendedHours) {
+    return await this.put<AttendedHours>('/api/v2/farm/attended-hours', hours)
+  }
+
   static async listPrinters() {
     return await this.get<FarmPrinterStatus[]>('/api/v2/farm/printers')
   }

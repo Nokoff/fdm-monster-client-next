@@ -41,6 +41,7 @@ describe('menus without the frozen pages', () => {
   it('lists only the settings still in use', () => {
     expect(menuPaths(SettingsView, 'visibleItems')).toEqual([
       '/settings/printer',
+      '/settings/working-hours',
       '/settings/server-protection',
       '/settings/user-management',
       '/settings/guest-access',

@@ -5,6 +5,7 @@ import PrintersView from '@/components/PrinterList/PrintersView.vue'
 import Settings from '@/components/Settings/SettingsView.vue'
 import UserManagementSettings from '@/components/Settings/UserManagementSettings.vue'
 import GuestAccessSettings from '@/components/Settings/GuestAccessSettings.vue'
+import WorkingHoursSettings from '@/components/Settings/WorkingHoursSettings.vue'
 import PrinterSettings from '@/components/Settings/PrinterSettings.vue'
 import FloorSettings from '@/components/Settings/FloorSettings.vue'
 import EmergencyCommands from '@/components/Settings/EmergencyCommands.vue'
@@ -126,6 +127,11 @@ const router = createRouter({
           path: 'user-management',
           meta: NeedsAuth,
           component: UserManagementSettings
+        },
+        {
+          path: 'working-hours',
+          meta: NeedsAuth,
+          component: WorkingHoursSettings
         },
         {
           path: 'guest-access',

@@ -4,6 +4,7 @@ export const settingPage = {
   emergencyCommands: "emergencyCommands",
   users: "users",
   guestAccess: "guestAccess",
+  workingHours: "workingHours",
   account: "account",
   serverProtection: "serverProtection",
   softwareUpgrade: "softwareUpgrade",
@@ -40,6 +41,12 @@ export const settingsPage = {
     title: "Printer",
     icon: "local_print_shop",
     path: "/settings/printer",
+    divider: false,
+  },
+  [settingPage.workingHours]: {
+    title: "Working hours",
+    icon: "schedule",
+    path: "/settings/working-hours",
     divider: false,
   },
   [settingPage.emergencyCommands]: {
