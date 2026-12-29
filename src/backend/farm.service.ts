@@ -131,6 +131,35 @@ export interface LiveFilamentSlot {
   remainingPercent: number | null
 }
 
+/** critical: hardware fault / needs someone now (red); warning: workflow or operational (amber); info (blue) */
+export type AlertSeverity = 'critical' | 'warning' | 'info'
+export type AlertKind = 'hardware' | 'workflow' | 'operational' | 'info'
+
+/** Something that needs someone, as the server worked it out */
+export interface LiveAlert {
+  /** Stable while the same issue lasts: used for acknowledging and for "since" */
+  id: string
+  severity: AlertSeverity
+  kind: AlertKind
+  printerId: number | null
+  printerName: string
+  orderNumber: string | null
+  unit: string | null
+  title: string
+  detail: string | null
+  action: string
+  url: string | null
+  /** When it started; missing on the alerts the page itself adds (server unreachable, orders at risk) */
+  since?: string
+}
+
+export interface LiveAlertSettings {
+  /** Low utilisation alert: below this percentage of enabled printers printing while work waits (0 = off) */
+  lowUseBelow: number
+  /** ...for this many minutes in a row, so the gap between two jobs does not count */
+  lowUseMinutes: number
+}
+
 export interface LivePrinter {
   printerId: number
   name: string
@@ -162,6 +191,8 @@ export interface LivePrinter {
   bedClear?: boolean
   /** On an offline printer that was in the middle of a print: what it was doing when last heard from */
   lastPrint?: LastPrint | null
+  /** What needs someone on this printer, most serious first */
+  alerts?: LiveAlert[]
   updatedAt: string
 }
 
@@ -303,6 +334,15 @@ export class FarmService extends BaseService {
 
   static async setAiDetection(printerId: number, change: Partial<AiDetectionState>) {
     return await this.put<AiDetectionPrinter>(`/api/v2/farm/live/ai-detection/printers/${printerId}`, change)
+  }
+
+  /** Everything that needs someone now, the farm's own alerts included, and the farm-wide alert settings */
+  static async getLiveAlerts() {
+    return await this.get<{ alerts: LiveAlert[]; settings: LiveAlertSettings }>('/api/v2/farm/live/alerts')
+  }
+
+  static async setLiveAlertSettings(change: Partial<LiveAlertSettings>) {
+    return await this.put<{ settings: LiveAlertSettings }>('/api/v2/farm/live/alerts', change)
   }
 
   static async listLive(timeoutMs?: number) {

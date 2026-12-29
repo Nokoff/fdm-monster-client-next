@@ -58,36 +58,42 @@
       <div class="lv-menu-label">Low utilisation alert, when work is waiting</div>
       <div class="d-flex ga-2">
         <v-select
-          v-model="prefs.lowUseBelow"
+          :model-value="alertSettings.lowUseBelow"
           :items="THRESHOLDS"
           label="Below"
           density="compact"
           variant="outlined"
           hide-details
           :menu-props="{ attach }"
+          :disabled="!canChangeAlerts"
+          @update:model-value="(lowUseBelow: number) => emit('alert-settings', { lowUseBelow })"
         />
         <v-select
-          v-model="prefs.lowUseMinutes"
+          :model-value="alertSettings.lowUseMinutes"
           :items="MINUTES"
           label="For"
-          :disabled="!prefs.lowUseBelow"
+          :disabled="!canChangeAlerts || !alertSettings.lowUseBelow"
           density="compact"
           variant="outlined"
           hide-details
           :menu-props="{ attach }"
+          @update:model-value="(lowUseMinutes: number) => emit('alert-settings', { lowUseMinutes })"
         />
       </div>
-      <div class="lv-sound-note">Alerts sound and are spoken while this Live page is open. These settings are remembered in this browser.</div>
+      <div class="lv-sound-note">Alerts sound and are spoken while this Live page is open. The sound settings are remembered in this browser; the low utilisation alert is the same for the whole farm.</div>
     </v-card>
   </v-menu>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { LiveAlertSettings } from '@/backend/farm.service'
 import { SOUND_CATEGORIES, type SoundCategory, type SoundPrefs } from './alert-sounds'
 
 const props = defineProps<{
   prefs: SoundPrefs
+  alertSettings: LiveAlertSettings
+  canChangeAlerts: boolean
   blocked: boolean
   /** False where the browser has no text-to-speech */
   supported: boolean
@@ -95,7 +101,7 @@ const props = defineProps<{
   attach?: HTMLElement
 }>()
 
-const emit = defineEmits<{ test: [SoundCategory] }>()
+const emit = defineEmits<{ test: [SoundCategory]; 'alert-settings': [Partial<LiveAlertSettings>] }>()
 
 const THRESHOLDS = [
   { title: 'Off', value: 0 },

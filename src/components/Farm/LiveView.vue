@@ -35,6 +35,9 @@
         :blocked="soundBlocked"
         :supported="soundSupported"
         :attach="isFullscreen ? rootRef : undefined"
+        :alert-settings="alertSettings"
+        :can-change-alerts="!readonly"
+        @alert-settings="setAlertSettings"
         @test="testSound"
       />
 
@@ -797,6 +800,7 @@ import {
   FarmService,
   type AiDetectionPrinter,
   type AiDetectionState,
+  type LiveAlertSettings,
   type LivePrinter,
   type PowerLossResumeStatus,
   type TangleResumeStatus,
@@ -822,7 +826,6 @@ import LiveResumeDelay from './live/LiveResumeDelay.vue'
 import {
   announcements,
   createAlertWatcher,
-  lowUseAlert,
   useAlertPlayer,
   useSoundPrefs,
   soundCategory,
@@ -830,7 +833,7 @@ import {
   type SoundCategory
 } from './live/alert-sounds'
 import {
-  alertsFor,
+  alertsOf,
   atRiskAlert,
   atRiskId,
   needsSomeoneNow,
@@ -1241,12 +1244,13 @@ async function poll() {
         printers.value.flatMap((p) => (p.online && p.camera && isProxiedCameraSource(p.camera.sourceType) ? [p.camera.id] : [])),
       )
       // The first alerts must include these: what is there when the page opens stays quiet and keeps its acknowledgement
-      if (!atRiskAt) await Promise.race([loadAtRisk(), new Promise((resolve) => setTimeout(resolve, 3000))])
+      if (!atRiskAt) await Promise.race([Promise.all([loadAtRisk(), loadFarmAlerts()]), new Promise((resolve) => setTimeout(resolve, 3000))])
       trackAlerts()
       soundNewAlerts()
       void loadNextPrints()
       void loadReadyQueue()
       void loadAtRisk()
+      void loadFarmAlerts()
       void loadPowerLoss()
       void loadTangle()
       void loadFeeder()
@@ -1515,13 +1519,13 @@ const assignedTo = computed(() => {
 // Alerts
 // ---------------------------------------------------------------------------------------------------------------
 
-const alertsByPrinter = computed(() => new Map(printers.value.map((p) => [p.printerId, alertsFor(p)])))
+const alertsByPrinter = computed(() => new Map(printers.value.map((p) => [p.printerId, alertsOf(p)])))
 
 const allAlerts = computed<LiveAlert[]>(() => {
   const list = [...alertsByPrinter.value.values()].flat()
   const late = atRiskAlert(atRisk.value, now.value, atRiskAlertId.value)
   if (late) list.unshift(late)
-  if (lowUseShown.value !== null) list.unshift(lowUseAlert(lowUseShown.value, soundPrefs.lowUseBelow))
+  list.unshift(...farmAlerts.value)
   if (serverOutage.value) {
     list.unshift({
       id: 'server',
@@ -1540,13 +1544,15 @@ const allAlerts = computed<LiveAlert[]>(() => {
   return list
 })
 
-/** When this screen first saw each alert (the server does not say when an issue started) */
+/** When each alert started, or when this screen first saw it where the server does not say */
 const firstSeen = reactive<Record<string, number>>({})
 
 function trackAlerts() {
-  trackUtilisation()
   const ids = new Set(allAlerts.value.map((a) => a.id))
-  for (const id of ids) if (!firstSeen[id]) firstSeen[id] = Date.now()
+  for (const a of allAlerts.value) {
+    if (a.since) firstSeen[a.id] = Date.parse(a.since)
+    else firstSeen[a.id] ??= Date.now()
+  }
   // A printer that drops off for a moment still has the same issues when it is back
   const held = heldAlerts(ids)
   for (const id of [...Object.keys(firstSeen), ...Object.keys(acks)]) if (held(id)) ids.add(id)
@@ -1555,23 +1561,41 @@ function trackAlerts() {
   prune(ids)
 }
 
-// ---- Low utilisation: too few printers printing for a while, with work waiting -----------------------------
+// ---- The farm's own alerts (low utilisation) and when they count ---------------------------------------------
 
-/** The utilisation to report, once it has been low for long enough; otherwise null */
-const lowUseShown = ref<number | null>(null)
-let lowUseSince: number | null = null
+const farmAlerts = ref<LiveAlert[]>([])
+const alertSettings = ref<LiveAlertSettings>({ lowUseBelow: 50, lowUseMinutes: 10 })
+let alertSettingsSaving = false
+let farmAlertsAt = 0
+let farmAlertsFailures = 0
 
-function trackUtilisation() {
-  const enabled = printers.value.filter((p) => p.enabled)
-  const printing = enabled.filter((p) => ['printing', 'heating'].includes(displayStatus(p))).length
-  const utilisation = enabled.length ? Math.round((printing / enabled.length) * 100) : 100
-  if (utilisation >= soundPrefs.lowUseBelow || !hasWaitingWork.value) {
-    lowUseSince = null
-    lowUseShown.value = null
-    return
+async function loadFarmAlerts() {
+  if (Date.now() - farmAlertsAt < 15_000) return
+  farmAlertsAt = Date.now()
+  try {
+    const answer = await loadSetting(() => FarmService.getLiveAlerts(), () => alertSettingsSaving)
+    if (!answer) return
+    farmAlerts.value = answer.alerts.filter((a) => a.printerId === null)
+    alertSettings.value = answer.settings
+    farmAlertsFailures = 0
+  } catch {
+    // One missed answer keeps the last alerts
+    if (++farmAlertsFailures >= 3) farmAlerts.value = []
   }
-  lowUseSince ??= Date.now()
-  lowUseShown.value = Date.now() - lowUseSince >= soundPrefs.lowUseMinutes * 60_000 ? utilisation : null
+}
+
+async function setAlertSettings(change: Partial<LiveAlertSettings>) {
+  settingSaves++
+  alertSettingsSaving = true
+  try {
+    alertSettings.value = (await FarmService.setLiveAlertSettings(change)).settings
+    farmAlertsAt = 0
+  } catch {
+    showActionError('Could not change the low utilisation alert')
+  } finally {
+    alertSettingsSaving = false
+  }
+  void loadFarmAlerts()
 }
 
 /** The browser tab says how many printers need someone, for when Live is behind another tab */

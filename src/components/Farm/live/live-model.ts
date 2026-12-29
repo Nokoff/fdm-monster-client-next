@@ -1,6 +1,5 @@
-import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
+import type { AlertSeverity, LiveAlert, LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion, OrderRisk } from '@/backend/heartfelt.service'
-import { isBambuType } from '@/shared/printer-types.constants'
 import { STAGES, stageLabel } from '../heartfelt-stages'
 
 /**
@@ -111,26 +110,9 @@ export function pauseError(p: LivePrinter): { title: string; message: string } |
 // Alerts
 // ---------------------------------------------------------------------------------------------------------------
 
-/** critical: hardware fault / needs someone now (red); warning: workflow or operational (amber); info (blue) */
-export type AlertSeverity = 'critical' | 'warning' | 'info'
-export type AlertKind = 'hardware' | 'workflow' | 'operational' | 'info'
+export type { AlertKind, AlertSeverity, LiveAlert } from '@/backend/farm.service'
 
 export const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, warning: 1, info: 2 }
-
-export interface LiveAlert {
-  /** Stable while the same issue lasts: used for acknowledging and for "first seen" */
-  id: string
-  severity: AlertSeverity
-  kind: AlertKind
-  printerId: number | null
-  printerName: string
-  orderNumber: string | null
-  unit: string | null
-  title: string
-  detail: string | null
-  action: string
-  url: string | null
-}
 
 export function shortUnit(ref: string) {
   return ref.replace(/^ORD-\d+-/, '#')
@@ -149,167 +131,10 @@ export function lastPrintText(p: LivePrinter, now: number): string | null {
   return left > 0 ? `${text}. Due ~${eta(now, left / 1000)} if it kept going` : `${text}. Should be done by now if it kept going`
 }
 
-/** What needs someone on this printer, most serious first. Disabled printers raise nothing. */
-export function alertsFor(p: LivePrinter, now = Date.now()): LiveAlert[] {
-  if (!p.enabled) return []
-  const base = { printerId: p.printerId, printerName: p.name, orderNumber: p.order?.orderNumber ?? null }
-  const firstUrl = p.order?.units.find((u) => u.operationsUrl)?.operationsUrl ?? null
-  const out: LiveAlert[] = []
-
-  if (!p.online || p.state === 'offline') {
-    const lost = lastPrintText(p, now)
-    out.push({
-      ...base,
-      orderNumber: p.lastPrint?.order?.orderNumber ?? null,
-      id: `${p.printerId}:offline`,
-      severity: lost ? 'critical' : 'warning',
-      kind: 'operational',
-      unit: null,
-      title: lost ? 'Offline during a print' : 'Offline',
-      detail: lost ?? p.error,
-      action: 'Check the printer is powered on and on the network',
-      url: null
-    })
-    return out
-  }
-
-  if (p.state === 'error') {
-    out.push({
-      ...base,
-      id: `${p.printerId}:error:${p.stateText ?? p.error ?? ''}`,
-      severity: 'critical',
-      kind: 'hardware',
-      unit: null,
-      title: 'Printer error',
-      detail: p.stateText || p.error,
-      action: isBambuType(p.printerType)
-        ? 'Clear the fault at the printer, then restart the print or press Bed cleared on its card'
-        : 'Clear the fault at the printer, then restart the print',
-      url: null
-    })
-  } else if (p.state === 'paused') {
-    if (p.stateMessage && p.printerState === 'error') {
-      out.push({
-        ...base,
-        id: `${p.printerId}:pause-error:${p.stateMessage}`,
-        severity: 'critical',
-        kind: 'hardware',
-        unit: null,
-        title: 'Paused by a printer error',
-        detail: p.stateMessage,
-        action: 'Fix the fault at the printer, then resume',
-        url: null
-      })
-    } else if (p.stateMessage) {
-      out.push({
-        ...base,
-        id: `${p.printerId}:pause-printer:${p.stateMessage}`,
-        severity: 'warning',
-        kind: 'operational',
-        unit: null,
-        title: 'Paused by the printer',
-        detail: p.stateMessage,
-        action: 'Sort it out at the printer (e.g. load filament), then resume',
-        url: null
-      })
-    } else {
-      out.push({
-        ...base,
-        id: `${p.printerId}:paused`,
-        severity: 'warning',
-        kind: 'operational',
-        unit: null,
-        title: 'Paused',
-        detail: p.stateText,
-        action: 'Resume when ready, or stop the print',
-        url: null
-      })
-    }
-  } else if (p.state === 'unknown') {
-    out.push({
-      ...base,
-      id: `${p.printerId}:unknown`,
-      severity: 'warning',
-      kind: 'operational',
-      unit: null,
-      title: 'Status unknown',
-      detail: p.stateText,
-      action: 'Check the printer connection',
-      url: null
-    })
-  }
-
-  // Website workflow warnings: never red, they are about the process, not the machine
-  for (const u of p.order?.units ?? []) {
-    for (const w of u.warnings ?? []) {
-      out.push({
-        ...base,
-        id: `${p.printerId}:${u.ref}:${w.code}`,
-        severity: w.level === 'info' ? 'info' : 'warning',
-        kind: w.level === 'info' ? 'info' : 'workflow',
-        unit: shortUnit(u.ref),
-        title: workflowTitle(w.code, w.message),
-        detail: w.message,
-        action: workflowAction(w.code),
-        url: u.operationsUrl ?? firstUrl
-      })
-    }
-  }
-
-  if (p.state === 'complete' && !p.bedClear) {
-    out.push({
-      ...base,
-      id: `${p.printerId}:complete:${p.fileName ?? ''}`,
-      severity: 'info',
-      kind: 'info',
-      unit: null,
-      title: 'Finished',
-      detail: null,
-      action: 'Clear the bed and start the next print',
-      url: firstUrl
-    })
-  }
-
-  // Website level 'error' warnings sort ahead of other amber ones
-  const levelRank = (a: LiveAlert) =>
-    SEVERITY_RANK[a.severity] * 10 + (a.kind === 'hardware' ? 0 : a.kind === 'operational' ? 1 : 2)
-  return out.sort((a, b) => levelRank(a) - levelRank(b))
-}
-
-function workflowTitle(code: string, message: string) {
-  switch (code) {
-    case 'printed_early':
-      return 'Printed before Ready to Print'
-    case 'early_print':
-      return 'Started before Ready to Print'
-    case 'old_file_version':
-      return 'Old file version'
-    case 'website_stage_mismatch':
-      return 'Website stage mismatch'
-    case 'print_fix_while_printing':
-      return 'Sent back for a print fix while printing'
-    case 'printed_during_print_fix':
-      return 'Printed during a print fix'
-    default:
-      return message
-  }
-}
-
-function workflowAction(code: string) {
-  switch (code) {
-    case 'printed_early':
-    case 'early_print':
-      return 'Check the unit was approved before using this print'
-    case 'old_file_version':
-      return 'Check the print matches the latest file on the website'
-    case 'website_stage_mismatch':
-      return 'Check the unit stage on the website'
-    case 'print_fix_while_printing':
-    case 'printed_during_print_fix':
-      return 'Check the print fix on the website before using this print'
-    default:
-      return 'Review in Operations'
-  }
+/** What needs someone on this printer. "Finished" goes as soon as the bed is marked clear here, before the next poll. */
+export function alertsOf(p: LivePrinter): LiveAlert[] {
+  const alerts = p.alerts ?? []
+  return p.bedClear ? alerts.filter((a) => !a.id.includes(':complete:')) : alerts
 }
 
 /**

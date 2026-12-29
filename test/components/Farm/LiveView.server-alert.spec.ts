@@ -16,6 +16,7 @@ it('raises the server alert only when polls keep failing', async () => {
   const poll = vi.spyOn(FarmService, 'listLive').mockResolvedValue([])
   vi.spyOn(FarmService, 'getPowerLossResume').mockRejectedValue(new Error())
   vi.spyOn(FarmService, 'getTangleResume').mockRejectedValue(new Error())
+  vi.spyOn(FarmService, 'getLiveAlerts').mockRejectedValue(new Error())
   vi.spyOn(FarmService, 'getAiDetection').mockResolvedValue({ printers: [] })
   vi.spyOn(HeartfeltService, 'orders').mockResolvedValue([])
   vi.spyOn(console, 'warn').mockImplementation(() => {})

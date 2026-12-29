@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, NextPrintSuggestion, OrderRisk } from '@/backend/heartfelt.service'
-import { alertsFor, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import { alertsOf, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -220,10 +220,15 @@ describe('lastPrintText', () => {
     expect(lastPrintText(lost({}, true), at(11))).toBeNull()
     expect(lastPrintText({ ...lost(), lastPrint: null }, at(11))).toBeNull()
   })
+})
 
-  it('makes an offline printer urgent only when it was printing', () => {
-    expect(alertsFor(lost())).toMatchObject([{ id: '1:offline', severity: 'critical', title: 'Offline during a print' }])
-    expect(alertsFor({ ...lost(), lastPrint: null })).toMatchObject([{ id: '1:offline', severity: 'warning', detail: 'timed out' }])
+describe('alertsOf', () => {
+  it('stops asking for the bed as soon as it is marked clear, and keeps the rest', () => {
+    const alerts = [{ id: '1:complete:a.gcode' }, { id: '1:ORD-0001-1:old_file_version' }]
+    const at = (bedClear: boolean) => alertsOf({ bedClear, alerts } as unknown as LivePrinter).map((a) => a.id)
+    expect(at(false)).toHaveLength(2)
+    expect(at(true)).toEqual(['1:ORD-0001-1:old_file_version'])
+    expect(alertsOf({} as LivePrinter)).toEqual([])
   })
 })
 

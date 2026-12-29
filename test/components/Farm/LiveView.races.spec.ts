@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { createVuetify } from 'vuetify'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PrintersService } from '@/backend'
-import { FarmService, type LivePrinter, type PowerLossResumeStatus } from '@/backend/farm.service'
+import { FarmService, type LiveAlert, type LivePrinter, type PowerLossResumeStatus } from '@/backend/farm.service'
 import { HeartfeltService, type HeartfeltOrder } from '@/backend/heartfelt.service'
 import LiveView from '@/components/Farm/LiveView.vue'
 
@@ -31,6 +31,9 @@ const printer = (over: Partial<LivePrinter> = {}) =>
     filaments: [],
     ...over
   }) as unknown as LivePrinter
+
+const alert = (id: string, over: Partial<LiveAlert> = {}) =>
+  ({ id, severity: 'warning', kind: 'operational', printerId: 1, printerName: 'Printer 1', title: 'Paused', detail: null, ...over }) as LiveAlert
 
 const orders = () =>
   [{
@@ -67,6 +70,7 @@ beforeEach(() => {
   vi.spyOn(FarmService, 'getPowerLossResume').mockRejectedValue(new Error())
   vi.spyOn(FarmService, 'getTangleResume').mockRejectedValue(new Error())
   vi.spyOn(FarmService, 'getFeederResume').mockRejectedValue(new Error())
+  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue({ alerts: [], settings: { lowUseBelow: 50, lowUseMinutes: 10 } })
   vi.spyOn(FarmService, 'getAiDetection').mockResolvedValue({ printers: [] })
   vi.spyOn(HeartfeltService, 'orders').mockImplementation(async () => orders())
   vi.spyOn(HeartfeltService, 'nextPrints').mockResolvedValue({})
@@ -204,9 +208,9 @@ it('takes back a bed marked clear on the wrong printer', async () => {
 it('counts the printers that need someone in the browser tab', async () => {
   document.title = 'App'
   live.mockImplementation(async () => [
-    printer({ state: 'paused' }),
-    printer({ printerId: 2, state: 'offline', online: false }),
-    printer({ printerId: 3, state: 'error' })
+    printer({ state: 'paused', alerts: [alert('1:paused')] }),
+    printer({ printerId: 2, state: 'offline', online: false, alerts: [alert('2:offline')] }),
+    printer({ printerId: 3, state: 'error', alerts: [alert('3:error:', { severity: 'critical', kind: 'hardware' })] })
   ])
   wrapper = mountLive()
   await flushPromises()
@@ -216,4 +220,24 @@ it('counts the printers that need someone in the browser tab', async () => {
   expect(document.title).toBe('(1) Live · App')
   wrapper.unmount()
   expect(document.title).toBe('App')
+})
+
+it("shows the server's farm alert since it started, and changes when it counts for the whole farm", async () => {
+  const since = '2026-01-05T08:00:00.000Z'
+  const lowUse = alert('farm:low-utilisation', { printerId: null, printerName: 'Farm', since })
+  // The printers' own alerts come with the printers: not listed twice
+  const answer = { alerts: [lowUse, alert('1:paused')], settings: { lowUseBelow: 40, lowUseMinutes: 20 } }
+  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue(answer)
+  wrapper = mountLive()
+  await flushPromises()
+  expect(vm().allAlerts.map((a: LiveAlert) => a.id)).toEqual(['farm:low-utilisation'])
+  expect(vm().firstSeen['farm:low-utilisation']).toBe(Date.parse(since))
+  expect(vm().alertSettings.lowUseBelow).toBe(40)
+
+  const save = vi.spyOn(FarmService, 'setLiveAlertSettings').mockResolvedValue({ settings: { lowUseBelow: 0, lowUseMinutes: 20 } })
+  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue({ alerts: [], settings: { lowUseBelow: 0, lowUseMinutes: 20 } })
+  await vm().setAlertSettings({ lowUseBelow: 0 })
+  await flushPromises()
+  expect(save).toHaveBeenCalledWith({ lowUseBelow: 0 })
+  expect(vm().allAlerts).toEqual([])
 })

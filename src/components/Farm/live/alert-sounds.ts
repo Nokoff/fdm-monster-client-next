@@ -30,27 +30,8 @@ export function soundCategory(a: LiveAlert): SoundCategory | null {
   return null
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Low utilisation
-// ---------------------------------------------------------------------------------------------------------------
-
+/** The server's id for too few printers printing while work waits */
 export const LOW_USE_ID = 'farm:low-utilisation'
-
-export function lowUseAlert(utilisation: number, threshold: number): LiveAlert {
-  return {
-    id: LOW_USE_ID,
-    severity: 'warning',
-    kind: 'operational',
-    printerId: null,
-    printerName: 'Farm',
-    orderNumber: null,
-    unit: null,
-    title: 'Low utilisation',
-    detail: `${utilisation}% printing, below ${threshold}%, with work waiting`,
-    action: 'Start the next jobs on the free printers',
-    url: null
-  }
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Preferences
@@ -61,10 +42,6 @@ export interface SoundPrefs {
   /** 0 to 100 */
   volume: number
   categories: Record<SoundCategory, boolean>
-  /** Low utilisation alert: below this percentage of enabled printers printing (0 = no alert) */
-  lowUseBelow: number
-  /** ...for this many minutes in a row, so the gap between two jobs does not count */
-  lowUseMinutes: number
 }
 
 const KEY = 'live.sounds.v1'
@@ -73,9 +50,7 @@ export function useSoundPrefs() {
   const defaults: SoundPrefs = {
     enabled: true,
     volume: 70,
-    categories: { failed: true, paused: true, offline: true, lowUse: true, warning: true, finished: true },
-    lowUseBelow: 50,
-    lowUseMinutes: 10
+    categories: { failed: true, paused: true, offline: true, lowUse: true, warning: true, finished: true }
   }
   let stored: Partial<SoundPrefs> = {}
   try {

@@ -4,29 +4,30 @@ import {
   announcements,
   autoResumeHoldMs,
   createAlertWatcher,
-  lowUseAlert,
+  LOW_USE_ID,
   soundCategory
 } from '@/components/Farm/live/alert-sounds'
-import { alertsFor, type LiveAlert } from '@/components/Farm/live/live-model'
-import type { LivePrinter } from '@/backend/farm.service'
+import type { LiveAlert } from '@/components/Farm/live/live-model'
 
-const printer = (over: Partial<LivePrinter>) =>
-  ({ printerId: 1, name: 'Printer 1', enabled: true, online: true, state: 'printing', ...over }) as LivePrinter
+// Made-up alerts, with the ids the server gives them
+const alert = (id: string, over: Partial<LiveAlert> = {}): LiveAlert => ({
+  id, severity: 'warning', kind: 'operational', printerId: Number(id.split(':')[0]) || null, printerName: 'Printer 1',
+  orderNumber: null, unit: null, title: 'Paused', detail: null, action: '', url: null, ...over
+})
 
-const categories = (over: Partial<LivePrinter>) => alertsFor(printer(over)).map(soundCategory)
-
-const paused = alertsFor(printer({ state: 'paused' }))
-const failed = alertsFor(printer({ printerId: 2, state: 'error' }))
+const paused = [alert('1:paused')]
+const pausedItself = alert('1:pause-printer:Load filament', { title: 'Paused by the printer', detail: 'Load filament' })
+const failed = [alert('2:error:', { severity: 'critical', kind: 'hardware', title: 'Printer error' })]
+const offline = [alert('1:offline', { title: 'Offline' })]
+const finished = [alert('1:complete:a.gcode', { severity: 'info', kind: 'info', title: 'Finished' })]
+const lowUse = alert(LOW_USE_ID, { printerName: 'Farm', title: 'Low utilisation', detail: '20% printing, below 50%, with work waiting' })
 
 describe('soundCategory', () => {
   it('sorts each kind of alert into its sound', () => {
-    expect(categories({ state: 'error' })).toEqual(['failed'])
-    expect(categories({ state: 'paused', stateMessage: 'Runout', printerState: 'error' })).toEqual(['failed'])
-    expect(categories({ state: 'paused', stateMessage: 'Load filament' })).toEqual(['paused'])
-    expect(categories({ state: 'paused' })).toEqual(['paused'])
-    expect(categories({ online: false })).toEqual(['offline'])
-    expect(categories({ state: 'complete', fileName: 'a.gcode' })).toEqual(['finished'])
-    expect(soundCategory(lowUseAlert(20, 50))).toBe('lowUse')
+    const pauseError = alert('1:pause-error:Jam', { severity: 'critical', kind: 'hardware' })
+    expect([...failed, pauseError, pausedItself, ...paused, ...offline, ...finished, lowUse].map(soundCategory)).toEqual([
+      'failed', 'failed', 'paused', 'paused', 'offline', 'finished', 'lowUse'
+    ])
     expect(soundCategory({ id: 'server', kind: 'hardware' } as LiveAlert)).toBe('offline')
   })
 })
@@ -35,15 +36,15 @@ describe('createAlertWatcher', () => {
   it('stays quiet about what is there on opening, then sounds each new alert once, most urgent first', () => {
     const update = createAlertWatcher()
     expect(update(paused, {}, 0)).toEqual([])
-    const all = [...paused, ...failed, lowUseAlert(20, 50)]
+    const all = [...paused, ...failed, lowUse]
     expect(update(all, {}, 5000).map(soundCategory)).toEqual(['failed', 'lowUse'])
     expect(update(all, {}, 10_000)).toEqual([])
   })
 
   it('does not repeat itself about a printer that was away for a while', () => {
     const update = createAlertWatcher()
-    const done = alertsFor(printer({ state: 'complete', fileName: 'a.gcode' }))
-    const away = alertsFor(printer({ online: false }))
+    const done = finished
+    const away = offline
     update([], {}, 0)
     expect(update(done, {}, 5000)).toEqual(done)
     update(away, {}, 10_000)
@@ -90,22 +91,16 @@ describe('createAlertWatcher', () => {
 })
 
 describe('alertSpeech', () => {
-  const said = (over: Partial<LivePrinter>) => alertsFor(printer(over)).map(alertSpeech)
-
   it('names the printer and what happened', () => {
-    expect(said({ state: 'error' })).toEqual(['Printer 1: Printer error'])
-    expect(said({ state: 'paused', stateMessage: 'Load filament' })).toEqual([
-      'Printer 1: Paused by the printer. Load filament'
-    ])
-    expect(said({ online: false })).toEqual(['Printer 1 is offline'])
-    const lastPrint = { fileName: 'a.gcode', progress: 40, remainingSeconds: null, order: null, seenAt: '2026-01-05T10:00:00' }
-    expect(said({ online: false, lastPrint })).toEqual(['Printer 1 went offline during a print'])
-    expect(said({ state: 'complete', fileName: 'a.gcode' })).toEqual(['Printer 1 has finished printing'])
-    expect(alertSpeech(lowUseAlert(20, 50))).toBe('Low utilisation. 20% printing, below 50%, with work waiting')
+    expect(alertSpeech(pausedItself)).toBe('Printer 1: Paused by the printer. Load filament')
+    expect(alertSpeech(offline[0])).toBe('Printer 1 is offline')
+    expect(alertSpeech({ ...offline[0], severity: 'critical' })).toBe('Printer 1 went offline during a print')
+    expect(alertSpeech(finished[0])).toBe('Printer 1 has finished printing')
+    expect(alertSpeech(lowUse)).toBe('Low utilisation. 20% printing, below 50%, with work waiting')
   })
 
   it('leaves a long reason on screen', () => {
-    expect(said({ state: 'paused', stateMessage: 'x'.repeat(81) })).toEqual(['Printer 1: Paused by the printer'])
+    expect(alertSpeech({ ...pausedItself, detail: 'x'.repeat(81) })).toBe('Printer 1: Paused by the printer')
   })
 
   it('sums up a crowd of alerts', () => {

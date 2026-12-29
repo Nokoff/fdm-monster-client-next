@@ -96,8 +96,8 @@
             <span>{{ a.action }}</span>
             <span
               v-if="firstSeen[a.id]"
-              title="When this screen first saw the alert; the server does not report when it started"
-            > · seen here since {{ clockTime(firstSeen[a.id]) }}</span>
+              :title="a.since ? 'When it started' : 'When this screen first saw the alert'"
+            > · {{ a.since ? 'since' : 'seen here since' }} {{ sinceText(firstSeen[a.id]) }}</span>
             <span v-if="acks[a.id]"> · acknowledged {{ clockTime(acks[a.id]) }}</span>
           </div>
         </div>
@@ -133,7 +133,10 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AT_RISK_ID, clockTime, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
+import { AT_RISK_ID, clockTime, eta, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
+
+/** "14:05", with the weekday when it started on another day */
+const sinceText = (at: number) => eta(Date.now(), (at - Date.now()) / 1000)
 
 const props = defineProps<{
   alerts: LiveAlert[]
