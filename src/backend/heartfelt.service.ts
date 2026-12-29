@@ -250,6 +250,27 @@ export interface FileOrderMatch {
 
 const base = '/api/v2/integrations/heartfelt'
 
+/** An order the server expects to miss its ship-by date */
+export interface OrderRisk {
+  orderId: string
+  orderNumber: string
+  express: boolean
+  shipBy: string
+  /** When its last unit should be printed; null when no working printer can take it */
+  expectedAt: string | null
+  cause: 'too_late' | 'queue' | 'not_ready' | 'no_printer' | 'printing'
+  /** Why, in words */
+  reason: string
+  unitRef: string
+  unitsLeft: number
+}
+
+export interface OrderForecast {
+  at: string
+  workingPrinters: number
+  orders: OrderRisk[]
+}
+
 export class HeartfeltService extends BaseService {
   static async status() {
     return await this.get<HeartfeltStatus>(`${base}/status`)
@@ -307,6 +328,11 @@ export class HeartfeltService extends BaseService {
     const response = await this.getDownload<ArrayBuffer>(`${base}/units/${encodeURIComponent(ref)}/thumbnail`)
     const type = String(response.headers['content-type'] ?? 'image/png')
     return URL.createObjectURL(new Blob([response.data], { type }))
+  }
+
+  /** Orders that will miss their ship-by date at the current pace, earliest ship-by first */
+  static async atRisk() {
+    return await this.get<OrderForecast>(`${base}/at-risk`)
   }
 
   /** Keyed by printer id: the best units to print next on each online printer, busy or not */

@@ -1,5 +1,5 @@
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
-import type { FileOrderMatch, HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion } from '@/backend/heartfelt.service'
+import type { FileOrderMatch, HeartfeltOrder, HeartfeltUnit, NextPrintSuggestion, OrderRisk } from '@/backend/heartfelt.service'
 import { isBambuType } from '@/shared/printer-types.constants'
 import { STAGES, stageLabel } from '../heartfelt-stages'
 
@@ -325,9 +325,52 @@ export function heldAlerts(currentIds: Iterable<string>): (id: string) => boolea
   return (id) => away.some((prefix) => id.startsWith(prefix))
 }
 
-/** The alerts someone has to act on now: red ones, and a paused printer, which stands still until it is seen to */
+export const AT_RISK_ID = 'orders:at-risk:'
+/** Orders named in the alert; the rest are counted */
+const AT_RISK_NAMED = 8
+
+/**
+ * The alert's id holds its orders. An earlier id that already covers them all is kept, so an order that ships does not
+ * bring an acknowledged alert back, while an order that joins does.
+ */
+export function atRiskId(risks: OrderRisk[], earlier: string[]): string {
+  const orders = risks.map((r) => r.orderNumber).sort()
+  const covers = (id: string) => {
+    const known = id.slice(AT_RISK_ID.length).split(',')
+    return id.startsWith(AT_RISK_ID) && orders.every((o) => known.includes(o))
+  }
+  return earlier.find(covers) ?? AT_RISK_ID + orders.join(',')
+}
+
+/** One alert for all the orders that will miss their ship-by date, so a busy week does not bury the printers' alerts */
+export function atRiskAlert(risks: OrderRisk[], now: number, id = atRiskId(risks, [])): LiveAlert | null {
+  if (!risks.length) return null
+  const named = risks.slice(0, AT_RISK_NAMED).map((r) => {
+    const at = r.expectedAt ? new Date(r.expectedAt) : null
+    const printed = at
+      ? `, printed ~${at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${clockTime(at.getTime())}`
+      : ''
+    return `#${r.orderNumber} ship by ${shipByText(r.shipBy, now)?.text ?? r.shipBy}${printed} (${r.reason})`
+  })
+  if (risks.length > AT_RISK_NAMED) named.push(`and ${risks.length - AT_RISK_NAMED} more`)
+  return {
+    id,
+    severity: 'warning',
+    kind: 'workflow',
+    printerId: null,
+    printerName: 'Orders',
+    orderNumber: null,
+    unit: null,
+    title: risks.length === 1 ? '1 order will miss its ship-by date' : `${risks.length} orders will miss their ship-by date`,
+    detail: named.join(' · '),
+    action: 'Print these first, get their files ready, or agree a new date with the customer',
+    url: null
+  }
+}
+
+/** The alerts someone has to act on now: red ones, orders that will be late, and a paused printer, which stands still until it is seen to */
 export function needsSomeoneNow(a: LiveAlert): boolean {
-  return a.severity === 'critical' || /^\d+:(paused$|pause-printer:)/.test(a.id)
+  return a.severity === 'critical' || a.id.startsWith(AT_RISK_ID) || /^\d+:(paused$|pause-printer:)/.test(a.id)
 }
 
 /** Worst severity among the alerts that are still showing (info does not count as attention) */

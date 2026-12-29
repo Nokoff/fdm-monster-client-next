@@ -374,7 +374,7 @@ const profileStore = useProfileStore()
 const snackbar = useSnackbar()
 
 const channels = ref<NotificationChannelDto[]>([])
-const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline'])
+const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk'])
 const editorOpen = ref(false)
 const form = ref<Editing>(emptyForm())
 const formRef = ref()
@@ -401,7 +401,8 @@ function eventLabel(event: string) {
       'print.failed': 'Failed',
       'print.cancelled': 'Cancelled',
       'print.paused': 'Paused, waiting for someone',
-      'printer.offline': 'Offline during a print'
+      'printer.offline': 'Offline during a print',
+      'orders.at_risk': 'Orders that will miss their ship-by date'
     } as Record<string, string>
   )[event] ?? event
 }
@@ -421,7 +422,7 @@ function emptyForm(): Editing {
     type: 'ntfy',
     enabled: true,
     config: { serverUrl: 'https://ntfy.sh', topic: randomTopic() },
-    events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline'],
+    events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk'],
     attachSnapshot: true
   }
 }

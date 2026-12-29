@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
-import type { FileOrderMatch, NextPrintSuggestion } from '@/backend/heartfelt.service'
-import { alertsFor, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import type { FileOrderMatch, NextPrintSuggestion, OrderRisk } from '@/backend/heartfelt.service'
+import { alertsFor, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -224,5 +224,38 @@ describe('lastPrintText', () => {
   it('makes an offline printer urgent only when it was printing', () => {
     expect(alertsFor(lost())).toMatchObject([{ id: '1:offline', severity: 'critical', title: 'Offline during a print' }])
     expect(alertsFor({ ...lost(), lastPrint: null })).toMatchObject([{ id: '1:offline', severity: 'warning', detail: 'timed out' }])
+  })
+})
+
+describe('orders at risk', () => {
+  const now = new Date(2026, 0, 5, 8).getTime()
+  const risk = (orderNumber: string, over: Partial<OrderRisk> = {}): OrderRisk => ({
+    orderId: `hc_${orderNumber}`,
+    orderNumber,
+    express: false,
+    shipBy: '2026-01-06',
+    expectedAt: new Date(2026, 0, 7, 14, 30).toISOString(),
+    cause: 'queue',
+    reason: 'waiting behind other prints',
+    unitRef: `ORD-${orderNumber}-1`,
+    unitsLeft: 1,
+    ...over
+  })
+
+  it('is one alert that always shows, naming the first orders and counting the rest', () => {
+    expect(atRiskAlert([], now)).toBeNull()
+    const one = atRiskAlert([risk('0001', { expectedAt: null, reason: 'no working printer can take it' })], now)!
+    expect(one.title).toBe('1 order will miss its ship-by date')
+    expect(one.detail).toBe('#0001 ship by 6 Jan (no working printer can take it)')
+    expect(needsSomeoneNow(one)).toBe(true)
+    const ten = atRiskAlert(['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010'].map((n) => risk(n)), now)!
+    expect(ten.title).toBe('10 orders will miss their ship-by date')
+    expect(ten.detail).toMatch(/#0001 ship by 6 Jan, printed ~Wed,? 7 Jan .*#0008.* and 2 more$/)
+  })
+
+  it('keeps its id when an order leaves, and gets a new one when an order joins', () => {
+    const id = atRiskId([risk('0002'), risk('0001')], [])
+    expect(atRiskId([risk('0001')], ['', '3:paused', id])).toBe(id)
+    expect(atRiskId([risk('0001'), risk('0003')], [id])).not.toBe(id)
   })
 })

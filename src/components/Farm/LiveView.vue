@@ -806,7 +806,7 @@ import { useCameraStills } from '@/shared/camera-stills.composable'
 import { useLiveThumbnails } from '@/shared/live-thumbnails.composable'
 import { isProxiedCameraSource } from '@/models/camera-streams/camera-stream'
 import { PrintersService } from '@/backend'
-import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion } from '@/backend/heartfelt.service'
+import { HeartfeltService, type HeartfeltOrder, type NextPrintSuggestion, type OrderRisk } from '@/backend/heartfelt.service'
 import { useGlobalQueueQuery } from '@/queries/global-queue.query'
 import { usePrinterStore } from '@/store/printer.store'
 import { useGuestAccessStore } from '@/store/guest-access.store'
@@ -831,6 +831,8 @@ import {
 } from './live/alert-sounds'
 import {
   alertsFor,
+  atRiskAlert,
+  atRiskId,
   needsSomeoneNow,
   cleanFileName,
   clockTime,
@@ -1238,10 +1240,13 @@ async function poll() {
       cameraStills.watchCameras(
         printers.value.flatMap((p) => (p.online && p.camera && isProxiedCameraSource(p.camera.sourceType) ? [p.camera.id] : [])),
       )
+      // The first alerts must include these: what is there when the page opens stays quiet and keeps its acknowledgement
+      if (!atRiskAt) await Promise.race([loadAtRisk(), new Promise((resolve) => setTimeout(resolve, 3000))])
       trackAlerts()
       soundNewAlerts()
       void loadNextPrints()
       void loadReadyQueue()
+      void loadAtRisk()
       void loadPowerLoss()
       void loadTangle()
       void loadFeeder()
@@ -1393,6 +1398,29 @@ async function loadReadyQueue() {
   }
 }
 
+// ---- Orders that will miss their ship-by date -----------------------------------------------------------------
+
+const atRisk = ref<OrderRisk[]>([])
+const atRiskAlertId = ref('')
+let atRiskAt = 0
+let atRiskFailures = 0
+
+async function loadAtRisk() {
+  if (Date.now() - atRiskAt < 60_000) return
+  atRiskAt = Date.now()
+  try {
+    const forecast = await HeartfeltService.atRisk()
+    // With the whole farm off every order would look late; the printers' own alerts say what is wrong
+    const risks = forecast.workingPrinters ? forecast.orders : []
+    if (risks.length) atRiskAlertId.value = atRiskId(risks, [atRiskAlertId.value, ...Object.keys(acks)])
+    atRisk.value = risks
+    atRiskFailures = 0
+  } catch {
+    // One missed answer keeps the last forecast
+    if (++atRiskFailures >= 3) atRisk.value = []
+  }
+}
+
 const unitsOnPrinters = computed(
   () => new Set(printers.value.flatMap((p) => (p.order ?? p.lastPrint?.order)?.units.map((u) => u.ref) ?? []))
 )
@@ -1491,6 +1519,8 @@ const alertsByPrinter = computed(() => new Map(printers.value.map((p) => [p.prin
 
 const allAlerts = computed<LiveAlert[]>(() => {
   const list = [...alertsByPrinter.value.values()].flat()
+  const late = atRiskAlert(atRisk.value, now.value, atRiskAlertId.value)
+  if (late) list.unshift(late)
   if (lowUseShown.value !== null) list.unshift(lowUseAlert(lowUseShown.value, soundPrefs.lowUseBelow))
   if (serverOutage.value) {
     list.unshift({

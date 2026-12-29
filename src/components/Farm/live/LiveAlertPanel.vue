@@ -88,6 +88,7 @@
             <span
               v-if="a.detail && a.detail !== a.title"
               class="lv-alert-detail"
+              :class="{ 'is-long': a.id.startsWith(AT_RISK_ID) }"
               :title="a.detail"
             >{{ a.detail }}</span>
           </div>
@@ -132,7 +133,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { clockTime, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
+import { AT_RISK_ID, clockTime, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
 
 const props = defineProps<{
   alerts: LiveAlert[]
@@ -338,6 +339,10 @@ button.lv-alert-printer {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
+}
+
+.lv-alert-detail.is-long {
+  white-space: normal;
 }
 
 .lv-alert-sub {
