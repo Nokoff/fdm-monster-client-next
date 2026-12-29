@@ -8,7 +8,8 @@
       >
         <p class="text-body-2 mb-4 wh-text">
           When can someone clear a bed and start a print? The farm uses this to work out which orders will miss their
-          ship-by date, and sends no messages about late orders outside these hours. The same hours apply every day.
+          ship-by date, and sends no messages about late orders or idle printers outside these hours. The morning summary
+          comes when they start, the evening summary an hour before they end. The same hours apply every day.
         </p>
 
         <v-alert
