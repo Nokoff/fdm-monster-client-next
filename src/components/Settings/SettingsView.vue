@@ -28,7 +28,7 @@
 
 <script lang="ts" setup>
 import { computed, onMounted } from 'vue'
-import { settingPage, settingsPage } from '@/router/setting.constants'
+import { frozenSettings, settingPage, settingsPage } from '@/router/setting.constants'
 import { useProfileStore } from '@/store/profile.store'
 
 const profileStore = useProfileStore()
@@ -44,13 +44,13 @@ onMounted(async () => {
   }
 })
 
-// Filter out admin-only settings entries when the user lacks ADMIN.
+// Filter out frozen settings, and admin-only entries when the user lacks ADMIN.
 const ADMIN_ONLY = new Set<string>([settingPage.apiKeys, settingPage.guestAccess])
 const visibleItems = computed(() => {
-  if (profileStore.isAdmin) return settingsPage
   const filtered: Record<string, (typeof settingsPage)[keyof typeof settingsPage]> = {}
   for (const [key, value] of Object.entries(settingsPage)) {
-    if (!ADMIN_ONLY.has(key)) filtered[key] = value
+    if (frozenSettings.has(key)) continue
+    if (profileStore.isAdmin || !ADMIN_ONLY.has(key)) filtered[key] = value
   }
   return filtered as typeof settingsPage
 })

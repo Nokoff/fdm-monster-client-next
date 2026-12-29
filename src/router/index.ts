@@ -105,7 +105,7 @@ const router = createRouter({
         {
           path: '',
           meta: NeedsAuth,
-          redirect: '/settings/floors'
+          redirect: '/settings/printer'
         },
         {
           path: 'account',

@@ -83,9 +83,10 @@ import { useGuestAccessStore } from '@/store/guest-access.store'
 const { xs } = useDisplay()
 const guestAccess = useGuestAccessStore()
 
-// Guests only see the pages an admin opened to them (Settings > Guest access); settings always shows (their account)
+// Frozen pages stay off the menu. Guests only see the pages an admin opened to them (Settings > Guest access);
+// settings always shows (their account)
 const items = computed(() => [
-  ...APP_PAGES.filter((p) => guestAccess.canView(p.key)).map((p) => [p.icon, p.title, p.path]),
+  ...APP_PAGES.filter((p) => !p.frozen && guestAccess.canView(p.key)).map((p) => [p.icon, p.title, p.path]),
   ['mdi:mdi-cog', 'Settings', '/settings']
 ])
 </script>

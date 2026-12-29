@@ -17,6 +17,18 @@ export const settingPage = {
   about: "about",
 } as const;
 
+/** Farm fork: settings that are not developed any more. Off the settings menu, but their addresses still work. */
+export const frozenSettings: ReadonlySet<string> = new Set([
+  settingPage.floors,
+  settingPage.emergencyCommands,
+  settingPage.softwareUpgrade,
+  settingPage.diagnostics,
+  settingPage.experimental,
+  settingPage.slicer,
+  settingPage.costing,
+  settingPage.debugSocket,
+]);
+
 export const settingsPage = {
   [settingPage.floors]: {
     title: "Floors",
