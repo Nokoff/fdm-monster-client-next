@@ -1,6 +1,7 @@
-import { onUnmounted, ref } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import { CameraStreamService } from '@/backend/camera-stream.service'
 import { getBaseUri } from '@/shared/http-client'
+import { socketState } from '@/shared/socketio.service'
 
 /** Pause between one still of a camera arriving and asking for its next */
 const REFRESH_MS = 1500
@@ -13,6 +14,13 @@ const FAILURES_BEFORE_DOWN = 3
 const RETRY_DOWN_MS = 30_000
 /** Server tickets last ten minutes */
 const TICKET_MAX_AGE_MS = 5 * 60_000
+
+export interface CameraStillsOptions {
+  refreshMs?: number
+  maxInFlight?: number
+  /** Keep going in a hidden tab, for a page that is being captured */
+  whenHidden?: boolean
+}
 
 interface Camera {
   id: number
@@ -28,7 +36,11 @@ interface Camera {
  * Still pictures from the cameras the server relays, refreshed in turn. A live stream per card
  * would hold a connection open each, and a handful of them leave none for the page's own requests.
  */
-export function useCameraStills() {
+export function useCameraStills({
+  refreshMs = REFRESH_MS,
+  maxInFlight = MAX_IN_FLIGHT,
+  whenHidden = false
+}: CameraStillsOptions = {}) {
   const frames = ref<Record<number, string>>({})
   const down = ref<Record<number, boolean>>({})
   const cameras = new Map<number, Camera>()
@@ -66,23 +78,27 @@ export function useCameraStills() {
       frames.value[camera.id] = URL.createObjectURL(blob)
       camera.failures = 0
       delete down.value[camera.id]
-      camera.nextAt = Date.now() + REFRESH_MS
+      camera.nextAt = Date.now() + refreshMs
     } catch {
-      if (cameras.get(camera.id) !== camera) return
+      if (cameras.get(camera.id) !== camera || serverAway()) return
       camera.failures++
       const isDown = camera.failures >= FAILURES_BEFORE_DOWN
       if (isDown) down.value[camera.id] = true
-      camera.nextAt = Date.now() + (isDown ? RETRY_DOWN_MS : REFRESH_MS)
+      camera.nextAt = Date.now() + (isDown ? RETRY_DOWN_MS : refreshMs)
     } finally {
       camera.busy = false
     }
   }
 
+  const serverAway = () => socketState.setup && !socketState.connected
+
   function tick() {
+    // The server is away, not the cameras: keep the last pictures
+    if (serverAway()) return
     // Nobody is looking: leave the connections and the cameras alone
-    if (document.visibilityState === 'hidden') return
+    if (!whenHidden && document.visibilityState === 'hidden') return
     const busy = [...cameras.values()].filter((c) => c.busy)
-    let free = MAX_IN_FLIGHT - busy.length
+    let free = maxInFlight - busy.length
     // One silent camera at a time, so the others keep refreshing while it times out
     let failingBusy = busy.some((c) => c.failures > 0)
     const due = [...cameras.values()]
@@ -120,6 +136,12 @@ export function useCameraStills() {
     delete down.value[id]
     tick()
   }
+
+  // Back again: carry on at once, also with cameras that failed while the connection was going
+  watch(
+    () => socketState.connected,
+    (connected) => connected && [...cameras.keys()].forEach(retry)
+  )
 
   onUnmounted(() => {
     clearInterval(timer)

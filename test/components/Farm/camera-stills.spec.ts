@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { CameraStreamService } from '@/backend/camera-stream.service'
+import { socketState } from '@/shared/socketio.service'
 import { useCameraStills } from '@/shared/camera-stills.composable'
 
 vi.mock('@/shared/http-client', () => ({ getBaseUri: async () => 'http://farm' }))
@@ -64,6 +65,31 @@ describe('useCameraStills', () => {
     expect(stills.down.value[1]).toBeUndefined()
     expect(stills.frames.value[1]).toMatch(/^blob:/)
     wrapper.unmount()
+  })
+
+  it('keeps the last picture while the server is away and carries on at once when it is back', async () => {
+    Object.assign(socketState, { setup: true, connected: true })
+    const { wrapper, stills } = mountStills()
+    try {
+      stills.watchCameras([1])
+      await vi.advanceTimersByTimeAsync(2000)
+      // The last request fails with the connection, before the page knows it is gone
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+      await vi.advanceTimersByTimeAsync(2000)
+      socketState.connected = false
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(stills.down.value[1]).toBeUndefined()
+      expect(stills.frames.value[1]).toMatch(/^blob:/)
+
+      const before = vi.mocked(URL.createObjectURL).mock.calls.length
+      fetchMock.mockImplementation(async () => picture())
+      socketState.connected = true
+      await vi.advanceTimersByTimeAsync(500)
+      expect(vi.mocked(URL.createObjectURL).mock.calls.length).toBeGreaterThan(before)
+    } finally {
+      Object.assign(socketState, { setup: false, connected: false })
+      wrapper.unmount()
+    }
   })
 
   it('rests while the tab is hidden and forgets cameras that go', async () => {

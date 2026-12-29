@@ -438,7 +438,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FarmService, type LivePrinter } from '@/backend/farm.service'
-import { useCameraSources } from '@/shared/camera-source.composable'
+import { useCameraStills } from '@/shared/camera-stills.composable'
+import { isProxiedCameraSource } from '@/models/camera-streams/camera-stream'
 import { useLiveThumbnails } from '@/shared/live-thumbnails.composable'
 import { reloadApp, useAppUpdate } from '@/shared/app-update.composable'
 import { clockTime, displayStatus } from './live/live-model'
@@ -455,8 +456,11 @@ const loaded = ref(false)
 const now = ref(Date.now())
 const cameraFailed = reactive<Record<number, boolean>>({})
 const { thumbnails, update: updateThumbnail } = useLiveThumbnails()
-const cameraSources = useCameraSources()
-const resolvedCameras = new Set<number>()
+/**
+ * Stills, not video streams: these cameras send only one or two pictures a second, and a page open for weeks needs
+ * what stills bring: fresh tickets, a feed that survives a server restart, and connections left for the page's data.
+ */
+const cameraStills = useCameraStills({ refreshMs: 500, maxInFlight: 3, whenHidden: true })
 
 // ---- Which printers viewers see ----------------------------------------------------------------------------
 
@@ -502,17 +506,18 @@ const featured = computed(
   () => shown.value.find((p) => p.printerId === featuredId.value) ?? rotation.value[0] ?? null
 )
 
-function nextFeatured() {
+function pickNext(): number | null {
   const list = rotation.value
-  if (!list.length) {
-    featuredId.value = null
-    return
-  }
+  if (!list.length) return null
   // A print in its last minutes takes the spotlight, so viewers see it come off the bed
   const soon = prefs.featureFinishing ? list.filter(finishingSoon) : []
   const pool = soon.length ? soon : list
   const i = pool.findIndex((p) => p.printerId === featuredId.value)
-  featuredId.value = pool[(i + 1) % pool.length].printerId
+  return pool[(i + 1) % pool.length].printerId
+}
+
+function nextFeatured() {
+  featuredId.value = pickNext()
 }
 
 function scheduleRotate() {
@@ -534,6 +539,17 @@ const gridStyle = computed(() => {
   const rows = Math.ceil(n / cols)
   return { gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }
 })
+
+/** The cameras to keep fresh: those on screen, and the next one in the spotlight so it opens with a picture */
+const watchedCameras = computed(() => {
+  const ids = [featured.value?.printerId, pickNext()]
+  const onScreen =
+    prefs.layout === 'grid'
+      ? gridList.value
+      : shown.value.filter((p) => ids.includes(p.printerId) || (prefs.sideCameras && sideList.value.includes(p)))
+  return onScreen.flatMap((p) => (p.camera && isProxiedCameraSource(p.camera.sourceType) ? [p.camera.id] : []))
+})
+watch(() => watchedCameras.value.join(), () => cameraStills.watchCameras(watchedCameras.value))
 
 // ---- Finished prints: a banner and the ticker --------------------------------------------------------------
 
@@ -602,10 +618,6 @@ async function poll() {
   try {
     printers.value = await FarmService.listLive(15_000)
     for (const p of printers.value) {
-      if (p.camera && !resolvedCameras.has(p.camera.id)) {
-        resolvedCameras.add(p.camera.id)
-        void cameraSources.refresh(cameraOf(p)!)
-      }
       void updateThumbnail(p)
     }
     trackFinished()
@@ -619,28 +631,20 @@ async function poll() {
   }
 }
 
-function cameraOf(p: LivePrinter) {
-  return p.camera ? { id: p.camera.id, sourceType: p.camera.sourceType, streamURL: p.camera.streamURL ?? '' } : null
-}
-
 function cameraSrc(p: LivePrinter) {
-  const c = cameraOf(p)
-  return c ? cameraSources.srcFor(c) : ''
+  if (!p.camera) return ''
+  if (!isProxiedCameraSource(p.camera.sourceType)) return p.camera.streamURL ?? ''
+  return cameraStills.down.value[p.camera.id] ? '' : (cameraStills.frames.value[p.camera.id] ?? '')
 }
 
+/** Only a directly linked camera fails here; relayed ones are retried by useCameraStills */
 function onCameraError(p: LivePrinter) {
-  cameraFailed[p.printerId] = true
+  if (p.camera && !isProxiedCameraSource(p.camera.sourceType)) cameraFailed[p.printerId] = true
 }
 
-/** A stream runs for hours: a camera that dropped gets a fresh ticket and another try every half minute */
-async function retryFailedCameras() {
-  for (const p of printers.value) {
-    if (!cameraFailed[p.printerId]) continue
-    const c = cameraOf(p)
-    if (!c) continue
-    await cameraSources.refresh(c)
-    cameraFailed[p.printerId] = false
-  }
+/** A stream runs for hours: a camera that dropped gets another try every half minute */
+function retryFailedCameras() {
+  for (const id of Object.keys(cameraFailed)) delete cameraFailed[Number(id)]
 }
 
 const clock = computed(() => clockTime(now.value))
@@ -702,7 +706,7 @@ onMounted(async () => {
   await poll()
   pollTimer = setInterval(poll, 5000)
   clockTimer = setInterval(() => (now.value = Date.now()), 5000)
-  cameraRetryTimer = setInterval(() => void retryFailedCameras(), 30_000)
+  cameraRetryTimer = setInterval(retryFailedCameras, 30_000)
   scheduleRotate()
 })
 
@@ -892,6 +896,12 @@ onUnmounted(() => {
 
 .st-feature .st-cam {
   flex: 1;
+}
+
+/* Only as tall as its text: the camera gets the rest */
+.st-feature > .si,
+.st-tile > .si {
+  flex: none;
 }
 
 .st-cam {

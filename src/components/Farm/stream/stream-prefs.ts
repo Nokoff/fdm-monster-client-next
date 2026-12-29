@@ -13,7 +13,7 @@ export interface StreamPrefs {
   subtitle: string
   /** Seconds each printer stays in the spotlight */
   rotateSeconds: number
-  /** Most printers in the grid; each tile is one camera stream */
+  /** Most printers in the grid */
   maxTiles: number
   /** Printers that are on but not printing, shown as "waiting for the next print" */
   showIdle: boolean
@@ -36,7 +36,7 @@ export interface StreamPrefs {
   celebrate: boolean
   /** Put a printer in the spotlight for its last few minutes */
   featureFinishing: boolean
-  /** Cameras on the spotlight's side list too; off sends one camera stream at a time */
+  /** Cameras on the spotlight's side list too */
   sideCameras: boolean
 }
 

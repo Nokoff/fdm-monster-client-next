@@ -792,6 +792,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
+import { socketState } from '@/shared/socketio.service'
 import {
   FarmService,
   type AiDetectionPrinter,
@@ -1791,6 +1792,13 @@ async function openEnlarge(p: LivePrinter) {
   resetZoom()
   enlargeId.value = p.printerId
   enlargedSrc.value = ''
+  await loadEnlarged(p)
+}
+
+// Browsers keep showing the last picture of a stream that was cut off, without an error: connect it again
+watch(() => socketState.connected, (connected) => connected && enlarged.value && void loadEnlarged(enlarged.value))
+
+async function loadEnlarged(p: LivePrinter) {
   enlargedFailed.value = false
   if (!p.camera) return
   enlargedLoading.value = true
