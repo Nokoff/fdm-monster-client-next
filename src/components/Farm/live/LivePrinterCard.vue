@@ -603,6 +603,7 @@ import { isBambuType, isMoonrakerType } from '@/shared/printer-types.constants'
 import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
+  lastPrintText,
   clockTime,
   eta,
   displayStatus,
@@ -818,7 +819,7 @@ const idleText = computed(() => {
     case 'disabled':
       return 'Disabled'
     case 'offline':
-      return p.error || 'Not connected'
+      return lastPrintText(p, props.now) ?? (p.error || 'Not connected')
     case 'complete':
       return 'Finished · clear the bed for the next print'
     case 'cancelled':

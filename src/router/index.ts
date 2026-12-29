@@ -198,14 +198,15 @@ const router = createRouter({
     {
       path: '/live',
       name: RouteNames.Live,
-      meta: NeedsAuth,
+      // Shows by itself that its data is out of date, so it stays up while the server is away
+      meta: { ...NeedsAuth, handlesDisconnect: true },
       component: LiveView
     },
     {
       // For viewers at home: captured by OBS and streamed to YouTube. No menu or top bar.
       path: '/stream',
       name: RouteNames.Stream,
-      meta: { ...NeedsAuth, chromeless: true },
+      meta: { ...NeedsAuth, chromeless: true, handlesDisconnect: true },
       component: StreamView
     },
     {

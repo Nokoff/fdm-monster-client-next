@@ -98,6 +98,8 @@ describe('alertSpeech', () => {
       'Printer 1: Paused by the printer. Load filament'
     ])
     expect(said({ online: false })).toEqual(['Printer 1 is offline'])
+    const lastPrint = { fileName: 'a.gcode', progress: 40, remainingSeconds: null, order: null, seenAt: '2026-01-05T10:00:00' }
+    expect(said({ online: false, lastPrint })).toEqual(['Printer 1 went offline during a print'])
     expect(said({ state: 'complete', fileName: 'a.gcode' })).toEqual(['Printer 1 has finished printing'])
     expect(alertSpeech(lowUseAlert(20, 50))).toBe('Low utilisation. 20% printing, below 50%, with work waiting')
   })

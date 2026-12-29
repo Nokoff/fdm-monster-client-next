@@ -20,6 +20,15 @@
 
       <v-spacer />
 
+      <v-btn
+        v-if="updateReady"
+        size="small"
+        variant="tonal"
+        color="info"
+        prepend-icon="refresh"
+        title="A new version of the print farm is installed. Reload this page to use it."
+        @click="reloadApp()"
+      >Update ready</v-btn>
       <LiveSoundMenu
         v-if="!wall || classic"
         :prefs="soundPrefs"
@@ -823,6 +832,7 @@ import {
 import { useAlertAcks, useLivePrefs, type LiveFilter, type LiveSort } from './live/live-prefs'
 import { LIVE_IMAGE_KEY } from './live/live-image'
 import { useSnackbar } from '@/shared/snackbar.composable'
+import { reloadApp, useAppUpdate } from '@/shared/app-update.composable'
 
 const rootRef = ref<HTMLElement>()
 
@@ -1367,7 +1377,7 @@ async function loadReadyQueue() {
 }
 
 const unitsOnPrinters = computed(
-  () => new Set(printers.value.flatMap((p) => p.order?.units.map((u) => u.ref) ?? []))
+  () => new Set(printers.value.flatMap((p) => (p.order ?? p.lastPrint?.order)?.units.map((u) => u.ref) ?? []))
 )
 
 const readyQueueEntries = computed(() => readyQueue(webOrders.value, unitsOnPrinters.value))
@@ -1562,6 +1572,17 @@ function onUserGesture(e: Event) {
   if (e.type === 'pointerdown') draggingRef.value = null
   if (soundPrefs.enabled) void unlockSound()
 }
+
+// ---- New version of the app ---------------------------------------------------------------------------------
+
+/**
+ * A wall screen nobody touches reloads by itself. Not when that would cost something only a person can put back:
+ * browsers drop fullscreen, and keep sound off until the page is clicked. Then the button waits, as on a normal page.
+ */
+const { updateReady } = useAppUpdate(() => {
+  const soundOn = soundPrefs.enabled && !soundBlocked.value
+  if (wall.value && !document.fullscreenElement && !soundOn) reloadApp()
+})
 
 // ---------------------------------------------------------------------------------------------------------------
 // Filter, sort, layout

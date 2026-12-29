@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, NextPrintSuggestion } from '@/backend/heartfelt.service'
-import { displayStatus, duration, heldAlerts, noSpoolInNozzle, printingName, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import { alertsFor, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -192,5 +192,31 @@ describe('readinessOf', () => {
     expect(readinessOf(unit, true)).toEqual([])
     // No plan worked out: the badge is all there is
     expect(readinessOf({ ...unit, slots: [] }, true).map((b) => b.key)).toEqual(['filament_changes'])
+  })
+})
+
+describe('lastPrintText', () => {
+  const seenAt = new Date(2026, 0, 5, 10, 0).toISOString()
+  const at = (h: number) => new Date(2026, 0, 5, h, 0).getTime()
+  const lost = (over = {}, online = false) =>
+    ({
+      printerId: 1, name: 'Printer 1', enabled: true, online, state: online ? 'idle' : 'offline', error: 'timed out',
+      lastPrint: { fileName: 'dir/a.gcode', progress: 42.7, remainingSeconds: 7200, order: null, seenAt, ...over }
+    }) as unknown as LivePrinter
+
+  it('says what was printing and when it is due', () => {
+    expect(lastPrintText(lost(), at(11))).toMatch(/^Was printing a at 42%, last seen 10:00.*\. Due ~12:00.* if it kept going$/)
+    expect(lastPrintText(lost(), at(13))).toMatch(/Should be done by now if it kept going$/)
+    expect(lastPrintText(lost({ progress: null, remainingSeconds: null }), at(11))).toMatch(/^Was printing a, last seen 10:00/)
+  })
+
+  it('says nothing for a printer that is back or was not printing', () => {
+    expect(lastPrintText(lost({}, true), at(11))).toBeNull()
+    expect(lastPrintText({ ...lost(), lastPrint: null }, at(11))).toBeNull()
+  })
+
+  it('makes an offline printer urgent only when it was printing', () => {
+    expect(alertsFor(lost())).toMatchObject([{ id: '1:offline', severity: 'critical', title: 'Offline during a print' }])
+    expect(alertsFor({ ...lost(), lastPrint: null })).toMatchObject([{ id: '1:offline', severity: 'warning', detail: 'timed out' }])
   })
 })

@@ -13,6 +13,8 @@ export interface OverlayState {
   isRetrying: boolean
   nextRetryTime: number | null
   isTestingConnection: boolean
+  /** The page shows by itself that its data is out of date (route meta), so it stays up without a connection */
+  pageHandlesDisconnect: boolean
 }
 
 export const useOverlayStore = defineStore('Overlay', {
@@ -26,7 +28,8 @@ export const useOverlayStore = defineStore('Overlay', {
     errorResponse: null,
     isRetrying: false,
     nextRetryTime: null,
-    isTestingConnection: false
+    isTestingConnection: false,
+    pageHandlesDisconnect: false
   }),
   actions: {
     setLoading(loading: boolean) {
@@ -43,6 +46,8 @@ export const useOverlayStore = defineStore('Overlay', {
     },
     setServerDisconnected(disconnected: boolean) {
       this.serverDisconnected = disconnected
+      // Taking the page away would end its fullscreen and sounds. While still loading there is no page yet.
+      if (disconnected && this.pageHandlesDisconnect && !this.overlay) return
       if (disconnected) {
         useDialogsStore().closeAllDialogs()
         useFileExplorer().closeFileExplorer()

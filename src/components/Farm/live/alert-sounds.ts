@@ -196,7 +196,7 @@ const MAX_SPOKEN = 5
 export function alertSpeech(a: LiveAlert): string {
   if (a.id === 'server') return a.title
   if (a.id === LOW_USE_ID) return `${a.title}. ${a.detail}`
-  if (a.id.endsWith(':offline')) return `${a.printerName} is offline`
+  if (a.id.endsWith(':offline')) return `${a.printerName} ${a.severity === 'critical' ? 'went offline during a print' : 'is offline'}`
   if (soundCategory(a) === 'finished') return `${a.printerName} has finished printing`
   const said = `${a.printerName}: ${a.title}`
   const why = a.kind === 'workflow' ? null : a.detail

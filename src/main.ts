@@ -14,6 +14,10 @@ import { getDropPrinterPositionDirective } from './directives/printer-drop-posit
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import { createPinia } from "pinia";
 import { vuetify } from "@/plugins/vuetify";
+import { reloadApp } from "@/shared/app-update.composable";
+
+// After an update the old page's lazy-loaded files are gone from the server: load the new version instead
+window.addEventListener('vite:preloadError', () => reloadApp())
 
 const app = createApp(App)
 

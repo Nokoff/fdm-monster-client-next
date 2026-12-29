@@ -136,22 +136,37 @@ export function shortUnit(ref: string) {
   return ref.replace(/^ORD-\d+-/, '#')
 }
 
+/** What an offline printer was printing when it was last heard from; it may well still be printing */
+export function lastPrintText(p: LivePrinter, now: number): string | null {
+  const last = p.lastPrint
+  if (!last || p.online) return null
+  const seenAt = Date.parse(last.seenAt)
+  const name = printingName(last.order) ?? (last.fileName ? cleanFileName(last.fileName) : 'a print')
+  const at = last.progress === null ? '' : ` at ${Math.floor(last.progress)}%`
+  const text = `Was printing ${name}${at}, last seen ${eta(seenAt, 0)}`
+  if (last.remainingSeconds === null) return text
+  const left = seenAt + last.remainingSeconds * 1000 - now
+  return left > 0 ? `${text}. Due ~${eta(now, left / 1000)} if it kept going` : `${text}. Should be done by now if it kept going`
+}
+
 /** What needs someone on this printer, most serious first. Disabled printers raise nothing. */
-export function alertsFor(p: LivePrinter): LiveAlert[] {
+export function alertsFor(p: LivePrinter, now = Date.now()): LiveAlert[] {
   if (!p.enabled) return []
   const base = { printerId: p.printerId, printerName: p.name, orderNumber: p.order?.orderNumber ?? null }
   const firstUrl = p.order?.units.find((u) => u.operationsUrl)?.operationsUrl ?? null
   const out: LiveAlert[] = []
 
   if (!p.online || p.state === 'offline') {
+    const lost = lastPrintText(p, now)
     out.push({
       ...base,
+      orderNumber: p.lastPrint?.order?.orderNumber ?? null,
       id: `${p.printerId}:offline`,
-      severity: 'warning',
+      severity: lost ? 'critical' : 'warning',
       kind: 'operational',
       unit: null,
-      title: 'Offline',
-      detail: p.error,
+      title: lost ? 'Offline during a print' : 'Offline',
+      detail: lost ?? p.error,
       action: 'Check the printer is powered on and on the network',
       url: null
     })

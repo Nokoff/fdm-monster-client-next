@@ -440,6 +440,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { FarmService, type LivePrinter } from '@/backend/farm.service'
 import { useCameraSources } from '@/shared/camera-source.composable'
 import { useLiveThumbnails } from '@/shared/live-thumbnails.composable'
+import { reloadApp, useAppUpdate } from '@/shared/app-update.composable'
 import { clockTime, displayStatus } from './live/live-model'
 import { prefsToQuery, useStreamPrefs } from './stream/stream-prefs'
 import StreamInfo from './stream/StreamInfo.vue'
@@ -584,6 +585,11 @@ function confettiStyle(n: number) {
 }
 
 // ---- Data -------------------------------------------------------------------------------------------------
+
+// OBS keeps this page open for weeks: take a new version by itself
+useAppUpdate(() => {
+  if (!document.fullscreenElement) reloadApp()
+})
 
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let clockTimer: ReturnType<typeof setInterval> | undefined

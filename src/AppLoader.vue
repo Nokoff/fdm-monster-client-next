@@ -264,10 +264,25 @@ passwordChangeRequiredEventKey.on(async () => {
 // Emitted by socketio.service.ts when socket disconnects
 const backendRetryEventKey = useEventBus('backend:start-retry')
 backendRetryEventKey.on(() => {
+  // Such a page stays up and socket.io reconnects by itself; the retry loop would reload the page
+  if (appLoaderStore.pageHandlesDisconnect && !appLoaderStore.overlay) return
   console.debug('[AppLoader] Event received: backend:start-retry, starting retry loop')
   appLoaderStore.startRetry(RETRY_DELAY_MS)
   retryBackendConnection()
 })
+
+watch(
+  () => !!router.currentRoute.value.meta.handlesDisconnect,
+  (handles) => {
+    appLoaderStore.pageHandlesDisconnect = handles
+    // Left for a page that cannot do without the server while it is away
+    if (!handles && appLoaderStore.serverDisconnected && !appLoaderStore.overlay) {
+      appLoaderStore.setServerDisconnected(true)
+      backendRetryEventKey.emit()
+    }
+  },
+  { immediate: true }
+)
 
 // Watch for wizard completion to trigger app loading (e.g., after YAML import or manual setup)
 watch(() => authStore.wizardState?.wizardCompleted, async (completed, wasCompleted) => {

@@ -160,7 +160,17 @@ export interface LivePrinter {
   order: FileOrderMatch | null
   /** Someone marked the bed clear since the last print ended; missing from older servers */
   bedClear?: boolean
+  /** On an offline printer that was in the middle of a print: what it was doing when last heard from */
+  lastPrint?: LastPrint | null
   updatedAt: string
+}
+
+export interface LastPrint {
+  fileName: string | null
+  progress: number | null
+  remainingSeconds: number | null
+  order: FileOrderMatch | null
+  seenAt: string
 }
 
 export interface FarmDispatchResult {

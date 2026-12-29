@@ -189,11 +189,16 @@ export class SocketIoService {
       this.appLoaderStore.resetRetry();
     });
 
-    appSocketIO.on("disconnect", () => {
+    appSocketIO.on("disconnect", (reason) => {
       socketState.id = "";
       socketState.connected = false;
       socketState.active = false;
       console.debug("Socket disconnected");
+      // Closed from here, to connect again or for good: the server is fine
+      if (reason === "io client disconnect") return;
+      // The one case in which socket.io does not reconnect by itself
+      const socket = appSocketIO;
+      if (reason === "io server disconnect") setTimeout(() => socket === appSocketIO && socket?.connect(), 1000);
       this.appLoaderStore.setServerDisconnected(true);
 
       // Trigger backend retry loop
