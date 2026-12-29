@@ -341,7 +341,7 @@ export function worstSeverity(alerts: LiveAlert[]): AlertSeverity | null {
 // Next print readiness (only what the website integration actually tells us)
 // ---------------------------------------------------------------------------------------------------------------
 
-export type Readiness = 'ready' | 'filament_changes' | 'colours_unknown'
+export type Readiness = 'express' | 'ready' | 'filament_changes' | 'colours_unknown'
 
 export interface ReadinessBadge {
   key: Readiness
@@ -369,6 +369,7 @@ export function readinessOf(s: NextPrintSuggestion, withPlan = false): Readiness
   if (!s.colours && !s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
   // An unsliced file can't print yet, so it is never called ready
   if (!out.length && !s.needsSlicing && !s.missing.length) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
+  if (s.express) out.unshift({ key: 'express', label: 'Express', tone: 'red', icon: 'bolt' })
   return out
 }
 

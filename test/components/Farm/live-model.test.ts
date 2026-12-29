@@ -188,6 +188,11 @@ describe('readinessOf', () => {
     expect(readinessOf(unit).map((b) => b.label)).toEqual(['1 filament change'])
   })
 
+  it('says first that the order is express', () => {
+    expect(readinessOf({ ...unit, express: true }).map((b) => b.key)).toEqual(['express', 'filament_changes'])
+    expect(readinessOf({ ...unit, missing: [], express: true }).map((b) => b.key)).toEqual(['express', 'ready'])
+  })
+
   it('leaves them to the swap plan when it shows', () => {
     expect(readinessOf(unit, true)).toEqual([])
     // No plan worked out: the badge is all there is

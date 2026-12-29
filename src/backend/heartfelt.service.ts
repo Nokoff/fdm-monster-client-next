@@ -181,6 +181,8 @@ export interface NextPrintSuggestion {
   /** The text for the figurine's base, which usually names it */
   engraving?: string | null
   shipBy: string | null
+  /** The website marks the order as express */
+  express?: boolean
   operationsUrl: string | null
   /** The print file is an unsliced project that must be sliced before it can print */
   needsSlicing: boolean
