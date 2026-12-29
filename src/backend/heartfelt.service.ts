@@ -183,6 +183,8 @@ export interface NextPrintSuggestion {
   shipBy: string | null
   /** The website marks the order as express */
   express?: boolean
+  /** The order must have started printing by now to be ready before its ship-by day */
+  lateToStart?: boolean
   operationsUrl: string | null
   /** The print file is an unsliced project that must be sliced before it can print */
   needsSlicing: boolean

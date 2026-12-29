@@ -188,7 +188,8 @@ describe('readinessOf', () => {
     expect(readinessOf(unit).map((b) => b.label)).toEqual(['1 filament change'])
   })
 
-  it('says first that the order is express', () => {
+  it('says first that the order is express or late', () => {
+    expect(readinessOf({ ...unit, express: true, lateToStart: true }).map((b) => b.key)).toEqual(['express', 'late', 'filament_changes'])
     expect(readinessOf({ ...unit, express: true }).map((b) => b.key)).toEqual(['express', 'filament_changes'])
     expect(readinessOf({ ...unit, missing: [], express: true }).map((b) => b.key)).toEqual(['express', 'ready'])
   })
