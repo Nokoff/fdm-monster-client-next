@@ -29,6 +29,11 @@
         title="A new version of the print farm is installed. Reload this page to use it."
         @click="reloadApp()"
       >Update ready</v-btn>
+      <!-- Each question costs money, so guests do not get it -->
+      <LiveAsk
+        v-if="!wall && !guestAccess.isGuest"
+        :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      />
       <LiveSoundMenu
         v-if="!wall || classic"
         :prefs="soundPrefs"
@@ -821,6 +826,7 @@ import LiveAlertPanel from './live/LiveAlertPanel.vue'
 import LivePrinterCard from './live/LivePrinterCard.vue'
 import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import LiveNotReadyQueue from './live/LiveNotReadyQueue.vue'
+import LiveAsk from './live/LiveAsk.vue'
 import LiveSoundMenu from './live/LiveSoundMenu.vue'
 import LiveResumeDelay from './live/LiveResumeDelay.vue'
 import {
