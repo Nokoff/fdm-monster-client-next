@@ -21,9 +21,11 @@ exports[`LoginView.vue > renders with the correct structure 1`] = `
             class="pt-6 pl-6 d-flex flex-column align-center"
           >
             <div
+              aria-label="Heartfelt Creations"
               class="v-responsive v-img v-img--booting shrink mr-1 pt-3 ml-1"
               contain=""
-              style="width: 150px; opacity: 0.85;"
+              role="img"
+              style="width: 300px;"
             >
               <div
                 class="v-responsive__sizer"
@@ -37,8 +39,9 @@ exports[`LoginView.vue > renders with the correct structure 1`] = `
                 persisted="false"
               >
                 <img
+                  alt="Heartfelt Creations"
                   class="v-img__img v-img__img--contain"
-                  src="/src/assets/logo.png"
+                  src="/src/assets/heartfelt-logo.png"
                   style="display: none;"
                 />
               </transition-stub>
@@ -58,7 +61,7 @@ exports[`LoginView.vue > renders with the correct structure 1`] = `
               <!---->
             </div>
             <div
-              class="v-toolbar-title text-uppercase text-red"
+              class="v-toolbar-title text-uppercase"
             >
               <div
                 class="v-toolbar-title__placeholder"
@@ -66,10 +69,7 @@ exports[`LoginView.vue > renders with the correct structure 1`] = `
                 <!---->
                 
                 <strong>
-                   FDM  
-                </strong>
-                <strong>
-                   Monster 
+                  Print Farm
                 </strong>
                 
               </div>

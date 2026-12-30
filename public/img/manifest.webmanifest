@@ -1,12 +1,12 @@
 {
-    "theme_color": "#9B0505",
-    "background_color": "#424242",
+    "theme_color": "#1c1917",
+    "background_color": "#121212",
     "display": "browser",
     "scope": "/",
     "start_url": "/",
-    "name": "FDM Monster",
-    "short_name": "FDM Monster",
-    "description": "Visit our github on https://github.com/fdm-monster/fdm-monster",
+    "name": "Heartfelt Creations Print Farm",
+    "short_name": "Print Farm",
+    "description": "Orders, printers and cameras of the Heartfelt Creations print farm",
     "icons": [
         {
             "src": "/img/icons/android-chrome-192x192.png",

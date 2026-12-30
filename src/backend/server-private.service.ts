@@ -1,3 +1,4 @@
+import { APP_SLUG } from '@/shared/branding.constants'
 import { BaseService } from '@/backend/base.service'
 import { ExportYamlModel } from '@/models/server/export-yaml.model'
 import { downloadFileByBlob } from '@/utils/download-file.util'
@@ -14,7 +15,7 @@ export class ServerPrivateService extends BaseService {
     })
     downloadFileByBlob(
       response.data as ArrayBuffer,
-      'export-fdm-monster-' + Date.now() + '.yaml'
+      `export-${APP_SLUG}-` + Date.now() + '.yaml'
     )
   }
 
@@ -37,7 +38,7 @@ export class ServerPrivateService extends BaseService {
     })
     downloadFileByBlob(
       response.data as ArrayBuffer,
-      'logs-fdm-monster-' + Date.now() + '.zip'
+      `logs-${APP_SLUG}-` + Date.now() + '.zip'
     )
   }
 

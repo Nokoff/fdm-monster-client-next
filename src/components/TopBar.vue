@@ -6,9 +6,8 @@
       @click="navDrawerOpen = !navDrawerOpen"
     />
 
-    <div class="d-none d-xl-flex align-center flex-shrink-0 text-h6 text-uppercase pl-4">
-      <span class="font-weight-light">FDM&nbsp;</span>
-      <strong>Monster</strong>
+    <div class="d-none d-xl-flex align-center flex-shrink-0 text-h6 pl-4">
+      <BrandName />
     </div>
 
     <v-chip

@@ -1,10 +1,10 @@
 <template>
   <v-card>
-    <v-card-title>About FDM Monster</v-card-title>
+    <v-card-title>About {{ APP_NAME }}</v-card-title>
     <v-card-text>
       <p>
-        FDM Monster is an open-source 3D printing farm management system created
-        by David Zwart in 2021.
+        Runs the Heartfelt Creations print farm: website orders, printers and cameras. Built on
+        FDM Monster, the open-source print farm manager created by David Zwart in 2021.
       </p>
       <p class="mt-4">
         <strong>Server version:</strong> {{ serverVersion }}<br />
@@ -22,7 +22,7 @@
       </v-btn>
     </v-card-text>
 
-    <v-card-title>Documentation & Support</v-card-title>
+    <v-card-title>FDM Monster documentation & support</v-card-title>
     <v-card-text>
       <v-btn
         href="https://docs.fdm-monster.net"
@@ -35,13 +35,13 @@
       </v-btn>
       <br />
 
-      <DiscordInviteButton class="mb-2" />
+      <DiscordInviteButton class="mb-2" label="FDM Monster Discord" />
 
       <br />
       <GithubIssuesButton />
     </v-card-text>
 
-    <v-card-title>Author</v-card-title>
+    <v-card-title>Author of FDM Monster</v-card-title>
     <v-card-text>
       <div class="d-flex align-center">
         <img
@@ -82,6 +82,7 @@
 <script lang="ts" setup>
 import { onMounted, ref } from 'vue'
 import { AppService } from '@/backend/app.service'
+import { APP_NAME } from '@/shared/branding.constants'
 import { version as clientVersion } from '../../../package.json'
 import DiscordInviteButton from '@/components/Generic/Actions/DiscordInviteButton.vue'
 import GithubIssuesButton from '@/components/Generic/Actions/GithubIssuesButton.vue'

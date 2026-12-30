@@ -19,9 +19,8 @@
             <div class="pt-6 pl-6 d-flex flex-column align-center">
               <Logo />
 
-              <v-toolbar-title class="text-uppercase text-red">
-                <strong> FDM&nbsp; </strong>
-                <strong> Monster </strong>
+              <v-toolbar-title class="text-uppercase">
+                <strong>Print Farm</strong>
               </v-toolbar-title>
 
               <v-toolbar-title class="mt-lg-6 mt-sm-5 mb-md-5">

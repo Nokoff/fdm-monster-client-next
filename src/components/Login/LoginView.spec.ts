@@ -38,10 +38,9 @@ describe('LoginView.vue', () => {
   })
 
   it('displays the correct title', () => {
-    const title = wrapper.find('.text-uppercase.text-red') // Using the class selector
+    const title = wrapper.find('.v-toolbar-title.text-uppercase') // Using the class selector
     expect(title.exists()).toBe(true) // Check if the title exists
-    expect(title.text()).toContain('FDM')
-    expect(title.text()).toContain('Monster')
+    expect(title.text()).toContain('Print Farm')
   })
 
   it('renders with the correct structure', () => {

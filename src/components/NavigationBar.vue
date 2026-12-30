@@ -7,11 +7,11 @@
   >
     <div class="d-flex align-center logo-container px-4 ga-3">
       <v-img
-        alt="FDM Monster Logo"
+        alt="Heartfelt Creations"
         :src="imgLogo"
         class="logo-image flex-grow-0"
       />
-      <span class="text-h6 text-uppercase"><span class="font-weight-light">FDM </span><strong>Monster</strong></span>
+      <BrandName class="text-body-2 text-no-wrap" />
     </div>
 
     <v-divider />
@@ -39,7 +39,7 @@
   >
     <div class="d-flex justify-center align-center logo-container">
       <v-img
-        alt="FDM Monster Logo"
+        alt="Heartfelt Creations"
         :src="imgLogo"
         class="logo-image"
         transition="scale-transition"

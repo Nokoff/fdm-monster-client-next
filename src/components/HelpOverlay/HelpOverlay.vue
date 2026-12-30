@@ -31,7 +31,7 @@
       >
         <v-toolbar color="primary">
           <v-icon class="ml-5">help</v-icon>
-          <h2 class="ml-10">FDM Monster Documentation</h2>
+          <h2 class="ml-10">Help (from FDM Monster, which this app is built on)</h2>
           <v-spacer />
           <span class="mr-10"> docs.fdm-monster.net </span>
 

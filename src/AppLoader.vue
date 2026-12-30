@@ -313,7 +313,7 @@ onUnmounted(() => {
 async function loadApp() {
   appLoaderStore.setLoading(true)
   const loadingMessages = [
-    'Loading FDM Monster',
+    'Loading Heartfelt Creations Print Farm',
     'Loading it all',
     'Loading features',
     'Loading what needs to be loaded',

@@ -4,7 +4,7 @@
     <v-row class="mb-6">
       <v-col>
         <div class="text-center mb-2">
-          <h1 class="text-h4 font-weight-bold">Welcome to FDM Monster</h1>
+          <h1 class="text-h4 font-weight-bold">Welcome to Heartfelt Creations Print Farm</h1>
           <p class="text-subtitle-1 text-medium-emphasis mb-0">
             Manage your 3D print farm with ease
           </p>
@@ -53,7 +53,7 @@
           class="mb-4"
           icon="rocket_launch"
         >
-          <v-alert-title class="mb-2">Welcome to FDM Monster!</v-alert-title>
+          <v-alert-title class="mb-2">Welcome to Heartfelt Creations Print Farm!</v-alert-title>
           <p class="mb-3">
             It looks like you're just getting started. Let's help you set up your 3D print farm.
           </p>
