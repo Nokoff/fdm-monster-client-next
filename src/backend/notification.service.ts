@@ -1,6 +1,6 @@
 import { BaseService } from './base.service'
 
-export type NotificationChannelType = 'telegram' | 'ntfy' | 'webhook'
+export type NotificationChannelType = 'telegram' | 'ntfy' | 'webhook' | 'whatsapp'
 
 export interface NotificationChannelDto {
   id: number

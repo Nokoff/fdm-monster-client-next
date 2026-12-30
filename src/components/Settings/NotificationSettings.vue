@@ -3,7 +3,7 @@
     <v-card-text>
       <SettingSection
         title="Notifications"
-        tooltip="Send print started / finished / failed / cancelled messages to Telegram, ntfy or a webhook, with a camera snapshot when the printer has a Bambu or Snapmaker camera."
+        tooltip="Send print started / finished / failed / cancelled messages to Telegram, ntfy or a webhook, or get a WhatsApp call. Messages come with a camera snapshot when the printer has a Bambu or Snapmaker camera."
         :usecols="false"
       >
         <v-alert
@@ -71,6 +71,7 @@
                       variant="outlined"
                       density="comfortable"
                       :disabled="!!form.id"
+                      @update:model-value="typeChanged"
                     />
                   </v-col>
                 </v-row>
@@ -178,6 +179,115 @@
                   </v-row>
                 </template>
 
+                <template v-else-if="form.type === 'whatsapp'">
+                  <v-alert
+                    type="info"
+                    variant="tonal"
+                    density="compact"
+                    class="mb-3"
+                  >
+                    <div class="text-caption">
+                      An ElevenLabs agent phones you on WhatsApp and tells you what happened. It only calls during your
+                      working hours, and at most once every 10 minutes. Keep another channel for the same events, so a
+                      missed call is not lost. The setup steps are in <code>docs/whatsapp-calls.md</code>.
+                    </div>
+                  </v-alert>
+                  <v-row dense>
+                    <v-col
+                      cols="12"
+                      md="6"
+                    >
+                      <v-text-field
+                        v-model="form.config.userNumber"
+                        label="Your WhatsApp number"
+                        variant="outlined"
+                        density="comfortable"
+                        placeholder="+27 82 000 0000"
+                        :rules="[required, phoneRule]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="6"
+                    >
+                      <v-text-field
+                        v-model="form.config.maxCallsPerDay"
+                        label="Most calls a day"
+                        variant="outlined"
+                        density="comfortable"
+                        type="number"
+                        min="1"
+                        max="20"
+                        :rules="[callsRule]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="6"
+                    >
+                      <v-text-field
+                        v-model="form.config.apiKey"
+                        label="ElevenLabs API key"
+                        variant="outlined"
+                        density="comfortable"
+                        autocomplete="off"
+                        :rules="[required]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="6"
+                    >
+                      <v-text-field
+                        v-model="form.config.agentId"
+                        label="Agent id"
+                        variant="outlined"
+                        density="comfortable"
+                        placeholder="agent_..."
+                        :rules="[required]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="4"
+                    >
+                      <v-text-field
+                        v-model="form.config.phoneNumberId"
+                        label="Phone number id"
+                        variant="outlined"
+                        density="comfortable"
+                        hint="Copy it from ElevenLabs"
+                        :rules="[required, digitsRule]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="5"
+                    >
+                      <v-text-field
+                        v-model="form.config.templateName"
+                        label="Call permission template"
+                        variant="outlined"
+                        density="comfortable"
+                        hint="Asks if it may call you"
+                        :rules="[required]"
+                      />
+                    </v-col>
+                    <v-col
+                      cols="12"
+                      md="3"
+                    >
+                      <v-text-field
+                        v-model="form.config.templateLanguage"
+                        label="Template language"
+                        variant="outlined"
+                        density="comfortable"
+                        placeholder="en"
+                      />
+                    </v-col>
+                  </v-row>
+                </template>
+
                 <template v-else>
                   <v-row dense>
                     <v-col
@@ -209,7 +319,7 @@
                   </v-row>
                 </template>
 
-                <div class="text-subtitle-2 mt-2 mb-1">Send when</div>
+                <div class="text-subtitle-2 mt-2 mb-1">{{ form.type === 'whatsapp' ? 'Call when' : 'Send when' }}</div>
                 <v-chip-group
                   v-model="form.events"
                   multiple
@@ -229,6 +339,7 @@
 
                 <div class="d-flex flex-wrap ga-4 mt-2">
                   <v-switch
+                    v-if="form.type !== 'whatsapp'"
                     v-model="form.attachSnapshot"
                     color="primary"
                     label="Attach camera snapshot"
@@ -387,11 +498,18 @@ const isAdmin = computed(() => profileStore.isAdmin)
 const typeOptions = [
   { title: 'Telegram', value: 'telegram' },
   { title: 'ntfy (push to phone)', value: 'ntfy' },
-  { title: 'Webhook (JSON)', value: 'webhook' }
+  { title: 'Webhook (JSON)', value: 'webhook' },
+  { title: 'WhatsApp call', value: 'whatsapp' }
 ]
 
 const required = (v?: string) => !!v?.trim() || 'Required'
 const topicRule = (v?: string) => /^[A-Za-z0-9_-]{1,64}$/.test(v ?? '') || 'Letters, digits, - and _ only'
+
+const digitsRule = (v?: string) => /^\d+$/.test(v?.trim() ?? '') || 'Digits only: the id, not the phone number'
+const phoneRule = (v?: string) =>
+  /^[1-9]\d{7,14}$/.test((v ?? '').replace(/[\s()+-]/g, '')) || 'Start with the country code, e.g. +27'
+const callsRule = (v?: string | number) =>
+  (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 20) || '1 to 20'
 
 function eventLabel(event: string) {
   return (
@@ -411,7 +529,7 @@ function eventLabel(event: string) {
 }
 
 function typeIcon(type: NotificationChannelType) {
-  return type === 'telegram' ? 'send' : type === 'ntfy' ? 'notifications_active' : 'webhook'
+  return { telegram: 'send', ntfy: 'notifications_active', webhook: 'webhook', whatsapp: 'phone_in_talk' }[type]
 }
 
 function randomTopic() {
@@ -428,6 +546,15 @@ function emptyForm(): Editing {
     events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'farm.low_use', 'farm.morning', 'farm.evening'],
     attachSnapshot: true
   }
+}
+
+/** A call interrupts, so a new call channel starts with only the urgent events */
+function typeChanged(type: NotificationChannelType) {
+  const { config, events, attachSnapshot } = emptyForm()
+  const call = type === 'whatsapp'
+  form.value.events = call ? ['print.paused', 'printer.offline', 'orders.at_risk'] : events
+  form.value.attachSnapshot = !call && attachSnapshot
+  form.value.config = call ? { maxCallsPerDay: '3', templateLanguage: 'en' } : type === 'ntfy' ? config : {}
 }
 
 function startCreate() {
@@ -489,7 +616,11 @@ async function test(channel: NotificationChannelDto) {
   try {
     const result = await NotificationService.testChannel(channel.id)
     if (result.ok) {
-      snackbar.info(`Test sent via ${channel.name}`)
+      snackbar.info(
+        channel.type === 'whatsapp'
+          ? 'Call requested. If WhatsApp asks for permission first, allow it.'
+          : `Test sent via ${channel.name}`
+      )
     } else {
       snackbar.error(`Test via ${channel.name} failed`, result.error)
     }
