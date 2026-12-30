@@ -1,6 +1,6 @@
 <template>
   <v-row
-    class="position-relative"
+    class="position-relative rose-glow"
     no-gutters
   >
     <v-col
@@ -19,12 +19,12 @@
             <div class="pt-6 pl-6 d-flex flex-column align-center">
               <Logo />
 
-              <v-toolbar-title class="text-uppercase">
+              <v-toolbar-title class="text-uppercase text-primary">
                 <strong>Print Farm</strong>
               </v-toolbar-title>
 
               <v-toolbar-title class="mt-lg-6 mt-sm-5 mb-md-5">
-                Welcome back! Please enter your details
+                {{ greeting() }}! Sign in to see the farm
               </v-toolbar-title>
             </div>
 
@@ -42,10 +42,15 @@
 </template>
 
 <script lang="ts" setup>
+import { greeting } from '@/shared/branding.constants'
 import LoginForm from './LoginForm.vue'
 </script>
 
 <style lang="scss">
+.rose-glow {
+  background: radial-gradient(ellipse 60% 55% at 50% 30%, rgba(var(--v-theme-primary), 0.14), transparent);
+}
+
 .login-card {
   max-width: 475px;
   margin: 0 auto;

@@ -3,8 +3,8 @@
     fill-height
     fluid
   >
-    <v-app-bar color="primary">
-      <v-toolbar-title class="text-white">
+    <v-app-bar>
+      <v-toolbar-title>
         <BrandName />
       </v-toolbar-title>
     </v-app-bar>

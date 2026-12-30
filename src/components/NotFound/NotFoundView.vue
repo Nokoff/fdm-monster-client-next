@@ -1,8 +1,13 @@
 <template>
   <v-container>
-    <h2 class="text-center mt-lg-12">This page was not found.</h2>
-
-    <h1 class="text-center">: (</h1>
+    <img
+      alt=""
+      class="d-block mx-auto mt-lg-12 mb-4"
+      height="96"
+      src="@/assets/logo.svg"
+      width="96"
+    />
+    <h2 class="text-center">This page never made it off the print bed.</h2>
     <br />
     <h4 class="text-center">
       <v-btn

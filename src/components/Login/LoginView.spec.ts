@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginView from '@/components/Login/LoginView.vue' // Adjust the path as necessary
 import LoginForm from '@/components/Login/LoginForm.vue'
 import Logo from '@/components/Login/Logo.vue'
@@ -19,7 +19,13 @@ const router = createRouter({
 describe('LoginView.vue', () => {
   let wrapper: ReturnType<typeof mount>
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
+    // The page greets by the time of day
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 0, 1, 9) })
     wrapper = mount(LoginView, {
       global: {
         plugins: [vuetify, pinia, router]

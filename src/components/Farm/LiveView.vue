@@ -7,7 +7,14 @@
   >
     <!-- Toolbar: title, data freshness, alerts, and every display setting in one row -->
     <div class="lv-toolbar">
-      <h1 class="lv-title">{{ wall && !classic ? 'Print farm' : 'Live' }}</h1>
+      <!-- The wall screen has no menu or top bar, so it carries the brand itself -->
+      <img
+        v-if="wall && !classic"
+        alt=""
+        class="lv-brand"
+        :src="imgLogo"
+      />
+      <h1 class="lv-title">{{ wall && !classic ? 'Heartfelt Print Farm' : 'Live' }}</h1>
       <span
         class="lv-fresh"
         :class="`fresh-${freshness.state}`"
@@ -800,6 +807,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
+import imgLogo from '@/assets/logo.svg'
 import { socketState } from '@/shared/socketio.service'
 import {
   FarmService,
@@ -2428,6 +2436,11 @@ onUnmounted(() => {
     background: var(--lv-surface);
     border: 1px solid var(--lv-border);
   }
+}
+
+.lv-brand {
+  height: 32px;
+  width: 32px;
 }
 
 .lv-title {

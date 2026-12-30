@@ -22,7 +22,9 @@ export const vuetify = createVuetify({
       dark: {
         dark: true,
         colors: {
-          primary: '#1eb6c3',
+          // The website's rose. Light enough to never pass for the red of errors
+          primary: '#e894b5',
+          'on-primary': '#30202a',
           secondary: '#424242',
           accent: '#82B1FF',
           error: '#FF5252',
@@ -34,7 +36,8 @@ export const vuetify = createVuetify({
       light: {
         dark: false,
         colors: {
-          primary: '#1eb6c3',
+          primary: '#a3325a',
+          'on-primary': '#ffffff',
           secondary: '#424242',
           accent: '#82B1FF',
           error: '#FF5252',

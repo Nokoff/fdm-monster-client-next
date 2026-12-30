@@ -2,7 +2,7 @@
 
 exports[`LoginView.vue > renders with the correct structure 1`] = `
 <div
-  class="v-row v-row--no-gutters position-relative"
+  class="v-row v-row--no-gutters position-relative rose-glow"
 >
   <div
     class="v-col-lg-12 v-col-12"
@@ -61,7 +61,7 @@ exports[`LoginView.vue > renders with the correct structure 1`] = `
               <!---->
             </div>
             <div
-              class="v-toolbar-title text-uppercase"
+              class="v-toolbar-title text-uppercase text-primary"
             >
               <div
                 class="v-toolbar-title__placeholder"
@@ -82,7 +82,7 @@ exports[`LoginView.vue > renders with the correct structure 1`] = `
               >
                 <!---->
                 
-                 Welcome back! Please enter your details 
+                Good morning! Sign in to see the farm 
                 
               </div>
             </div>

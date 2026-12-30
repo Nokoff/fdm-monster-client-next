@@ -37,6 +37,7 @@ import { useFeatureStore } from '@/store/features.store'
 import { useProfileStore } from '@/store/profile.store'
 import { useGuestAccessStore } from '@/store/guest-access.store'
 import { pageForPath } from '@/shared/guest-pages'
+import { LOADING_MESSAGES } from '@/shared/branding.constants'
 import { RouteNames } from '@/router/route-names'
 import { AppService } from '@/backend/app.service'
 import {
@@ -312,24 +313,8 @@ onUnmounted(() => {
 
 async function loadApp() {
   appLoaderStore.setLoading(true)
-  const loadingMessages = [
-    'Loading Heartfelt Creations Print Farm',
-    'Loading it all',
-    'Loading features',
-    'Loading what needs to be loaded',
-    'Farming potatoes',
-    'Wiping the floor',
-    'Cleaning cobwebs',
-    'Loading filament.dll',
-    'Loading 3D_printer.exe',
-    'Loading spools',
-    'Forking PrusaSlicer',
-    'Filling progress bar',
-    'Eating printed spaghetti'
-  ]
-
   const message =
-    loadingMessages[Math.floor(Math.random() * loadingMessages.length)]
+    LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)]
   setOverlay(true, message)
 
   try {
