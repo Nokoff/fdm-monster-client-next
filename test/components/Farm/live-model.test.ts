@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, NextPrintSuggestion, OrderRisk } from '@/backend/heartfelt.service'
-import { alertsOf, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, nightText, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import { alertsOf, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, nightText, readinessOf, shipByText, shortageTexts, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -231,6 +231,16 @@ describe('nightText', () => {
   })
 })
 
+it('says which spool may run out', () => {
+  const short = { label: 'AMS 1·1', color: '#000000', paletteName: 'Black', neededGrams: 120, leftGrams: 80 }
+  const texts = (shortages?: object[]) => shortageTexts({ shortages } as NextPrintSuggestion)
+  expect(texts([short])).toEqual(['Black spool may run out: needs 120 g, about 80 g left'])
+  expect(texts([{ ...short, paletteName: null }])[0]).toMatch(/^AMS 1·1 spool/)
+  // An older server sends none
+  expect(texts()).toEqual([])
+  expect(shortageTexts(null)).toEqual([])
+})
+
 describe('lastPrintText', () => {
   const seenAt = new Date(2026, 0, 5, 10, 0).toISOString()
   const at = (h: number) => new Date(2026, 0, 5, h, 0).getTime()
@@ -298,5 +308,7 @@ describe('orders at risk', () => {
 it('asks for someone now for a stalled print and a website link that stopped, not for every warning', () => {
   const needed = (id: string) => needsSomeoneNow({ id, severity: 'warning' } as Parameters<typeof needsSomeoneNow>[0])
   expect(['1:stalled', 'farm:orders-stale', 'farm:status-stuck', 'farm:files-failed'].every(needed)).toBe(true)
+  expect(needed('order:hc_0001:file-due:2026-01-07')).toBe(true)
+  expect(needed('1:spool:ORD-0001-1')).toBe(false)
   expect(needed('farm:low-utilisation')).toBe(false)
 })

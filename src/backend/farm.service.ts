@@ -235,6 +235,29 @@ export interface FarmPattern {
   trend: 'worse' | 'better' | 'same' | null
 }
 
+/** A week as the server counted it; `time` is null when the printers' hours were not counted yet */
+export interface WeekFigures {
+  from: string
+  to: string
+  prints: { finished: number; failed: number; cancelled: number }
+  orders: { due: number; inTime: number; late: string[] }
+  time: {
+    /** The first day that counts ("2026-01-05"), when that is after the week's first */
+    since: string | null
+    printingSeconds: number
+    printingPercent: number
+    nightSeconds: number
+    lost: { cause: string; label: string; seconds: number; printers: { name: string; seconds: number }[] }[]
+  } | null
+}
+
+/** The best time today for one visit to the printers */
+export interface BestRound {
+  at: string
+  printers: { printerId: number; name: string; freeAt: string }[]
+  later: { printerId: number; name: string; freeAt: string }[]
+}
+
 export class FarmService extends BaseService {
   static async attendedHours() {
     return await this.get<AttendedHours>('/api/v2/farm/attended-hours')
@@ -365,6 +388,16 @@ export class FarmService extends BaseService {
   /** What keeps happening, costliest first. Staff only. */
   static async getLivePatterns() {
     return await this.get<{ patterns: FarmPattern[] }>('/api/v2/farm/live/patterns')
+  }
+
+  /** This week so far and last week. Staff only. */
+  static async getLiveWeek() {
+    return await this.get<{ current: WeekFigures; last: WeekFigures }>('/api/v2/farm/live/week')
+  }
+
+  /** Null when one visit would not free two printers. Staff only. */
+  static async getLiveRound() {
+    return await this.get<{ round: BestRound | null }>('/api/v2/farm/live/round')
   }
 
   static async listLive(timeoutMs?: number) {

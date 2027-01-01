@@ -485,7 +485,7 @@ const profileStore = useProfileStore()
 const snackbar = useSnackbar()
 
 const channels = ref<NotificationChannelDto[]>([])
-const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening'])
+const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
 const editorOpen = ref(false)
 const form = ref<Editing>(emptyForm())
 const formRef = ref()
@@ -521,10 +521,13 @@ function eventLabel(event: string) {
       'print.paused': 'Paused, waiting for someone',
       'printer.offline': 'Offline during a print',
       'orders.at_risk': 'Orders that will miss their ship-by date',
+      'orders.file_due': 'Orders that need their print file soon',
       'farm.low_use': 'Printers idle while work waits',
       'farm.silent_failure': 'Stalled print or website link down',
       'farm.morning': 'Morning summary',
-      'farm.evening': 'Evening summary'
+      'farm.evening': 'Evening summary',
+      'farm.weekly': 'Weekly report (Monday)',
+      'farm.round': 'Best time for a round'
     } as Record<string, string>
   )[event] ?? event
 }
@@ -544,7 +547,7 @@ function emptyForm(): Editing {
     type: 'ntfy',
     enabled: true,
     config: { serverUrl: 'https://ntfy.sh', topic: randomTopic() },
-    events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening'],
+    events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
     attachSnapshot: true
   }
 }

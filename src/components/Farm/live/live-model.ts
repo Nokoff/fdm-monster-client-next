@@ -197,7 +197,7 @@ export function atRiskAlert(risks: OrderRisk[], now: number, id = atRiskId(risks
 const WEBSITE_LINK_IDS = ['farm:orders-stale', 'farm:status-stuck', 'farm:files-failed']
 
 /**
- * The alerts someone has to act on now: red ones, orders that will be late, a website link that stopped, and a paused
+ * The alerts someone has to act on now: red ones, orders that will be late or need their file today, a website link that stopped, and a paused
  * or stalled printer, which stands still until it is seen to
  */
 export function needsSomeoneNow(a: LiveAlert): boolean {
@@ -205,6 +205,7 @@ export function needsSomeoneNow(a: LiveAlert): boolean {
     a.severity === 'critical' ||
     a.id.startsWith(AT_RISK_ID) ||
     WEBSITE_LINK_IDS.includes(a.id) ||
+    a.id.includes(':file-due:') ||
     /^\d+:(paused$|stalled$|pause-printer:)/.test(a.id)
   )
 }
@@ -293,6 +294,13 @@ export function nightText(s: NextPrintSuggestion | null | undefined, now: number
   if (s.runsThroughNight) return { text: `${s.endEstimated ? 'May run' : 'Runs'} through the night, done ~${at}`, title }
   const opening = clockTime(end + (s.standsStillSeconds ?? 0) * 1000)
   return { text: `${s.endEstimated ? 'May' : 'Would'} end ~${at}, then idle until ${opening}`, title }
+}
+
+/** "Black spool may run out: needs 120 g, about 80 g left" */
+export function shortageTexts(s: NextPrintSuggestion | null | undefined): string[] {
+  return (s?.shortages ?? []).map(
+    (x) => `${x.paletteName ?? x.label} spool may run out: needs ${x.neededGrams} g, about ${x.leftGrams} g left`
+  )
 }
 
 export function cleanFileName(name: string) {

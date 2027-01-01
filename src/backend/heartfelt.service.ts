@@ -201,6 +201,8 @@ export interface NextPrintSuggestion {
   modelColours?: FilamentWant[]
   /** False when the file lists more colours than the print uses (an unsliced project): no swaps are worked out */
   coloursChecked?: boolean
+  /** Loaded spools that may run out during the print, where the printer says what is left on them */
+  shortages?: { label: string; color: string; paletteName: string | null; neededGrams: number; leftGrams: number }[]
   /** When it would run, started as soon as the printer is free and someone is there; null when not known (ISO) */
   expectedStart?: string | null
   expectedEnd?: string | null
