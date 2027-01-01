@@ -218,6 +218,23 @@ export interface AttendedHours {
   to: number
 }
 
+/** Something that keeps going wrong, as the server worked it out from the last 14 days */
+export interface FarmPattern {
+  id: string
+  kind: 'problem' | 'printer' | 'product' | 'offline'
+  printerId: number | null
+  printerName: string | null
+  title: string
+  detail: string
+  /** Something to check, not a diagnosis */
+  check: string
+  times: number
+  firstAt: string
+  lastAt: string
+  minutesLost: number
+  trend: 'worse' | 'better' | 'same' | null
+}
+
 export class FarmService extends BaseService {
   static async attendedHours() {
     return await this.get<AttendedHours>('/api/v2/farm/attended-hours')
@@ -343,6 +360,11 @@ export class FarmService extends BaseService {
 
   static async setLiveAlertSettings(change: Partial<LiveAlertSettings>) {
     return await this.put<{ settings: LiveAlertSettings }>('/api/v2/farm/live/alerts', change)
+  }
+
+  /** What keeps happening, costliest first. Staff only. */
+  static async getLivePatterns() {
+    return await this.get<{ patterns: FarmPattern[] }>('/api/v2/farm/live/patterns')
   }
 
   static async listLive(timeoutMs?: number) {
