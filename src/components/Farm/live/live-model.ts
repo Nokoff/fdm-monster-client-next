@@ -197,7 +197,8 @@ export function atRiskAlert(risks: OrderRisk[], now: number, id = atRiskId(risks
 const WEBSITE_LINK_IDS = ['farm:orders-stale', 'farm:status-stuck', 'farm:files-failed']
 
 /**
- * The alerts someone has to act on now: red ones, orders that will be late or need their file today, a website link that stopped, and a paused
+ * The alerts someone has to act on now: red ones, orders that will be late or need their file today, failed prints to
+ * print again, a website link that stopped, and a paused
  * or stalled printer, which stands still until it is seen to
  */
 export function needsSomeoneNow(a: LiveAlert): boolean {
@@ -206,6 +207,7 @@ export function needsSomeoneNow(a: LiveAlert): boolean {
     a.id.startsWith(AT_RISK_ID) ||
     WEBSITE_LINK_IDS.includes(a.id) ||
     a.id.includes(':file-due:') ||
+    a.id.includes(':reprint:') ||
     /^\d+:(paused$|stalled$|pause-printer:)/.test(a.id)
   )
 }

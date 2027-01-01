@@ -42,6 +42,10 @@
         :attach="isFullscreen ? rootRef ?? undefined : undefined"
       />
       <LiveRound v-if="!wall && !guestAccess.isGuest" />
+      <LiveDay
+        v-if="!wall && !guestAccess.isGuest"
+        :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      />
       <LiveWeek
         v-if="!wall && !guestAccess.isGuest"
         :attach="isFullscreen ? rootRef ?? undefined : undefined"
@@ -845,6 +849,7 @@ import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import LiveNotReadyQueue from './live/LiveNotReadyQueue.vue'
 import LiveAsk from './live/LiveAsk.vue'
 import LivePatterns from './live/LivePatterns.vue'
+import LiveDay from './live/LiveDay.vue'
 import LiveRound from './live/LiveRound.vue'
 import LiveWeek from './live/LiveWeek.vue'
 import LiveSoundMenu from './live/LiveSoundMenu.vue'

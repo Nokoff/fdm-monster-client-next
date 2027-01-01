@@ -258,6 +258,33 @@ export interface BestRound {
   later: { printerId: number; name: string; freeAt: string }[]
 }
 
+/** What each printer prints today, one after the other, and the spools to change before each print */
+export interface DayPlan {
+  /** Prints that start before it are in the plan */
+  until: string
+  printers: {
+    printerId: number
+    name: string
+    prints: {
+      ref: string
+      orderNumber: string
+      startsAt: string
+      endsAt: string
+      /** The print time is an average or a guess */
+      estimated: boolean
+      needsSlicing: boolean
+      /** False when nobody knows the print's colours yet */
+      coloursKnown: boolean
+      swaps: {
+        slot: string
+        out: { color: string; paletteName: string | null } | null
+        load: { color: string; type: string | null; paletteName: string | null }
+      }[]
+      shortages: { label: string; paletteName: string | null; neededGrams: number; leftGrams: number }[]
+    }[]
+  }[]
+}
+
 export class FarmService extends BaseService {
   static async attendedHours() {
     return await this.get<AttendedHours>('/api/v2/farm/attended-hours')
@@ -398,6 +425,11 @@ export class FarmService extends BaseService {
   /** Null when one visit would not free two printers. Staff only. */
   static async getLiveRound() {
     return await this.get<{ round: BestRound | null }>('/api/v2/farm/live/round')
+  }
+
+  /** Staff only */
+  static async getLiveDay() {
+    return await this.get<DayPlan>('/api/v2/farm/live/day')
   }
 
   static async listLive(timeoutMs?: number) {

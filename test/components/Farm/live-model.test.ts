@@ -309,6 +309,7 @@ it('asks for someone now for a stalled print and a website link that stopped, no
   const needed = (id: string) => needsSomeoneNow({ id, severity: 'warning' } as Parameters<typeof needsSomeoneNow>[0])
   expect(['1:stalled', 'farm:orders-stale', 'farm:status-stuck', 'farm:files-failed'].every(needed)).toBe(true)
   expect(needed('order:hc_0001:file-due:2026-01-07')).toBe(true)
+  expect(needed('order:hc_0001:reprint:ORD-0001-1')).toBe(true)
   expect(needed('1:spool:ORD-0001-1')).toBe(false)
   expect(needed('farm:low-utilisation')).toBe(false)
 })
