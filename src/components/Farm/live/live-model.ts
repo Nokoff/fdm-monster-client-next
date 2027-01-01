@@ -367,7 +367,8 @@ export function startByCountdown(
   shipBy: string | null | undefined,
   printSeconds: number | null | undefined,
   printSecondsFrom: 'file' | 'average' | null | undefined,
-  now: number
+  now: number,
+  printTimeFactor?: number | null
 ): { text: string; tone: StatusStyle['tone'] | null; title: string; late: boolean } | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(shipBy ?? '')
   if (!m || !printSeconds || printSeconds <= 0) return null
@@ -381,7 +382,13 @@ export function startByCountdown(
     hour: '2-digit',
     minute: '2-digit'
   })
-  const source = printSecondsFrom === 'file' ? "the file's slicer time" : 'the average of recent figurine prints'
+  const factor = printTimeFactor || 1
+  const percent = Math.round((factor - 1) * 100)
+  const learned = percent
+    ? ` of ${shortDuration((printSeconds / factor) * 1000)}: finished prints on this printer model took ${Math.abs(percent)}% ${percent > 0 ? 'longer' : 'shorter'}`
+    : ''
+  const source =
+    printSecondsFrom === 'file' ? `the file's slicer time${learned}` : 'the average of recent figurine prints'
   const title = `Start by ${at} to finish before the ship-by day. Print time about ${shortDuration(printSeconds * 1000)}, from ${source}.`
   if (left <= 0) return { text: `${shortDuration(-left)} late to start`, tone: 'red', title, late: true }
   return { text: `Start in ${shortDuration(left)}`, tone: left < 86_400_000 ? 'amber' : null, title, late: false }
@@ -437,6 +444,7 @@ export interface ReadyQueueEntry {
   sentToPrinterId: number | null
   printSeconds: number | null
   printSecondsFrom: 'file' | 'average' | null
+  printTimeFactor?: number | null
 }
 
 /** Drag-and-drop payload type for a Ready to Print unit (the value is its ref) */
@@ -494,6 +502,7 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         sentToPrinterId: u.sentToPrinterId ?? null,
         printSeconds: u.printSeconds ?? null,
         printSecondsFrom: u.printSecondsFrom ?? null,
+        printTimeFactor: u.printTimeFactor ?? null,
         paidAt: o.paidAt ?? '',
         seq: u.labelSeq ?? Number(u.ref.split('-').pop())
       })
@@ -525,6 +534,7 @@ export interface NotReadyEntry {
   colours: number
   printSeconds: number | null
   printSecondsFrom: 'file' | 'average' | null
+  printTimeFactor?: number | null
 }
 
 /** Stages before Ready to Print, in workflow order (Print Fix is listed with Ready to Print) */
@@ -566,6 +576,7 @@ export function notReadyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>):
         colours: u.route?.colours ?? u.colourCount ?? 0,
         printSeconds: u.printSeconds ?? null,
         printSecondsFrom: u.printSecondsFrom ?? null,
+        printTimeFactor: u.printTimeFactor ?? null,
         step,
         paidAt: o.paidAt ?? '',
         seq: u.labelSeq ?? Number(u.ref.split('-').pop())

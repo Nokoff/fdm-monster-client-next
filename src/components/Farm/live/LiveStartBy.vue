@@ -18,10 +18,13 @@ const props = defineProps<{
   shipBy: string | null
   printSeconds: number | null
   printSecondsFrom: 'file' | 'average' | null
+  printTimeFactor?: number | null
   now: number
 }>()
 
-const countdown = computed(() => startByCountdown(props.shipBy, props.printSeconds, props.printSecondsFrom, props.now))
+const countdown = computed(() =>
+  startByCountdown(props.shipBy, props.printSeconds, props.printSecondsFrom, props.now, props.printTimeFactor)
+)
 </script>
 
 <style scoped>

@@ -161,6 +161,7 @@
               :ship-by="e.shipBy"
               :print-seconds="e.printSeconds"
               :print-seconds-from="e.printSecondsFrom"
+              :print-time-factor="e.printTimeFactor"
               :now="now"
             />
           </div>

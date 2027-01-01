@@ -163,6 +163,15 @@ describe('startByCountdown', () => {
     expect(c!.title).toContain('average of recent figurine prints')
   })
 
+  it('says when the slicer time was corrected, and by how much', () => {
+    const title = (factor: number | null) =>
+      startByCountdown('2026-12-20', 12 * 3600, 'file', at(2026, 12, 17), factor)!.title
+    expect(title(1.2)).toContain('took 20% longer')
+    expect(title(1.2)).toContain('of 10h 0m')
+    expect(title(0.8)).toContain('took 20% shorter')
+    for (const none of [1, null]) expect(title(none)).toMatch(/slicer time\.$/)
+  })
+
   it('turns amber inside the last day and red once the start time has passed', () => {
     expect(startByCountdown('2026-12-20', 12 * 3600, 'file', at(2026, 12, 19, 7, 15))).toMatchObject({
       text: 'Start in 4h 45m',
