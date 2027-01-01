@@ -267,6 +267,23 @@ export function eta(now: number, remainingSeconds: number) {
   return sameDay ? time : `${done.toLocaleDateString([], { weekday: 'short' })} ${time}`
 }
 
+/**
+ * What the next print does to the night, when that is worth a line: it runs through, or leaves the printer standing
+ * still until someone is there. Null for a print that ends in the working hours, or whose end is not known.
+ */
+export function nightText(s: NextPrintSuggestion | null | undefined, now: number): { text: string; title: string } | null {
+  if (!s?.expectedEnd || (!s.runsThroughNight && !s.standsStillSeconds)) return null
+  const end = Date.parse(s.expectedEnd)
+  // The next morning needs no weekday; a day or more ahead does
+  const at = end - now < 86_400_000 ? clockTime(end) : eta(now, (end - now) / 1000)
+  const title = s.endEstimated
+    ? 'If started as soon as the printer is free. A rough estimate: the print time is the average of recent prints.'
+    : "If started as soon as the printer is free, by the file's print time"
+  if (s.runsThroughNight) return { text: `${s.endEstimated ? 'May run' : 'Runs'} through the night, done ~${at}`, title }
+  const opening = clockTime(end + (s.standsStillSeconds ?? 0) * 1000)
+  return { text: `${s.endEstimated ? 'May' : 'Would'} end ~${at}, then idle until ${opening}`, title }
+}
+
 export function cleanFileName(name: string) {
   return name
     .split('/')

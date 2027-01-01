@@ -604,6 +604,7 @@ import LiveSentList from './LiveSentList.vue'
 import {
   cleanFileName,
   lastPrintText,
+  nightText,
   clockTime,
   eta,
   displayStatus,
@@ -867,6 +868,7 @@ const todo = computed(() => {
     // The swap plan names each colour to load
     swatches: planShown ? [] : s?.missing ?? [],
     shipBy: shipByText(unit.shipBy, props.now),
+    night: nightText(s, props.now),
     // Compact and wall views have no buttons, as on the Print next row
     operationsUrl: compact ? null : unit.operationsUrl,
     // A sent unit's file is saved from the sent list under the card
