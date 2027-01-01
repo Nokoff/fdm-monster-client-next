@@ -65,6 +65,11 @@
           :title="shipBy.title"
         >Ship {{ shipBy.text }}</span>
       </div>
+      <div
+        v-if="night"
+        class="lv-todo-night"
+        :title="night.title"
+      >{{ night.text }}</div>
     </div>
 
     <div
@@ -145,6 +150,8 @@ defineProps<{
   badges: ReadinessBadge[]
   swatches: NextPrintSuggestion['missing']
   shipBy: { text: string; tone: StatusStyle['tone'] | null; title: string } | null
+  /** What the next print does to the night, when that is worth a line */
+  night?: { text: string; title: string } | null
   operationsUrl?: string | null
   canDownload?: boolean
   downloading?: boolean
@@ -256,6 +263,14 @@ function checkImage(ev: Event) {
   color: rgba(255, 255, 255, 0.75);
 }
 
+/* Wraps on a narrow card: cut off, it would lose the time */
+.lv-todo-night {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.75);
+}
+
 .lv-todo-detail {
   max-width: 100%;
   white-space: nowrap;
@@ -325,7 +340,7 @@ function checkImage(ev: Event) {
   font-size: 1rem;
 }
 
-.lv-todo.is-inline .lv-todo-meta {
+.lv-todo.is-inline :is(.lv-todo-meta, .lv-todo-night) {
   color: var(--lv-text-2);
 }
 
@@ -414,7 +429,8 @@ function checkImage(ev: Event) {
     font-size: 0.85rem;
   }
 
-  .lv-todo-meta {
+  .lv-todo-meta,
+  .lv-todo-night {
     font-size: 0.66rem;
   }
 

@@ -94,6 +94,11 @@
             :title="shipBy.title"
           >Ship by {{ shipBy.text }}</span>
         </div>
+        <div
+          v-if="night"
+          class="lv-next-night"
+          :title="night.title"
+        >{{ night.text }}</div>
       </div>
       <div
         v-if="!compact"
@@ -139,7 +144,7 @@ import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveSwapPlan from './LiveSwapPlan.vue'
 import type { LiveFilamentSlot } from '@/backend/farm.service'
-import { hasSwapPlan, readinessOf, shipByText, shortUnit } from './live-model'
+import { hasSwapPlan, nightText, readinessOf, shipByText, shortUnit } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
 
 const openImage = useLiveImage()
@@ -179,6 +184,8 @@ const fullTitle = computed(() => {
 })
 
 const shipBy = computed(() => shipByText(props.suggestion?.shipBy, props.now))
+
+const night = computed(() => nightText(props.suggestion, props.now))
 
 /** The swap plan below shows each filament change, so the badge and swatches leave them to it */
 const planShown = computed(() => !props.compact && !!props.filaments && !!props.suggestion && hasSwapPlan(props.suggestion))
@@ -294,6 +301,14 @@ const readiness = computed(() => (props.suggestion ? readinessOf(props.suggestio
   font-size: 0.72rem;
   color: var(--lv-text-2);
   white-space: nowrap;
+}
+
+/* Wraps on a narrow card: cut off, it would lose the time */
+.lv-next-night {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--lv-text-2);
 }
 
 .lv-next-meta.is-ship {

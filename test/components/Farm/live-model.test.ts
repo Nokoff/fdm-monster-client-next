@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveFilamentSlot, LivePrinter } from '@/backend/farm.service'
 import type { FileOrderMatch, NextPrintSuggestion, OrderRisk } from '@/backend/heartfelt.service'
-import { alertsOf, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
+import { alertsOf, atRiskAlert, atRiskId, displayStatus, duration, heldAlerts, lastPrintText, noSpoolInNozzle, printingName, needsSomeoneNow, nightText, readinessOf, shipByText, shownSlots, turnaroundPriority } from '@/components/Farm/live/live-model'
 
 // Made-up units and printers only
 
@@ -198,6 +198,36 @@ describe('readinessOf', () => {
     expect(readinessOf(unit, true)).toEqual([])
     // No plan worked out: the badge is all there is
     expect(readinessOf({ ...unit, slots: [] }, true).map((b) => b.key)).toEqual(['filament_changes'])
+  })
+})
+
+describe('nightText', () => {
+  const at = (h: number, m = 0, day = 5) => new Date(2026, 0, day, h, m)
+  const text = (over: Partial<NextPrintSuggestion>, now = at(20)) =>
+    nightText({ standsStillSeconds: 0, runsThroughNight: false, ...over } as NextPrintSuggestion, now.getTime())?.text
+  const through = { expectedEnd: at(8, 10, 6).toISOString(), runsThroughNight: true }
+  const stops = { expectedEnd: at(22, 40).toISOString(), standsStillSeconds: 8 * 3600 + 1200 }
+
+  it('says that a print runs through the night, or when the printer would stand still', () => {
+    expect(text(through)).toMatch(/^Runs through the night, done ~0?8:10/)
+    expect(text(stops)).toMatch(/^Would end ~(22|10):40.*, then idle until 0?7:00/)
+  })
+
+  it('is less sure when the print time is an average', () => {
+    expect(text({ ...through, endEstimated: true })).toMatch(/^May run through the night/)
+    expect(text({ ...stops, endEstimated: true })).toMatch(/^May end ~/)
+  })
+
+  it('names the day when the end is more than a day away', () => {
+    expect(text({ ...through, expectedEnd: at(9, 0, 7).toISOString() })).toMatch(/done ~\S*Wed/)
+  })
+
+  it('says nothing about a print that ends in the day, or whose end is not known', () => {
+    expect(text({ expectedEnd: at(16).toISOString() }, at(10))).toBeUndefined()
+    expect(text({ expectedEnd: null, standsStillSeconds: null })).toBeUndefined()
+    // An older server sends none of it
+    expect(nightText({ ref: 'ORD-0001-1' } as NextPrintSuggestion, 0)).toBeNull()
+    expect(nightText(null, 0)).toBeNull()
   })
 })
 

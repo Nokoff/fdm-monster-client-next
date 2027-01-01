@@ -199,6 +199,15 @@ export interface NextPrintSuggestion {
   modelColours?: FilamentWant[]
   /** False when the file lists more colours than the print uses (an unsliced project): no swaps are worked out */
   coloursChecked?: boolean
+  /** When it would run, started as soon as the printer is free and someone is there; null when not known (ISO) */
+  expectedStart?: string | null
+  expectedEnd?: string | null
+  /** How long the printer then waits for someone to be there (working hours); 0 when the next print can follow */
+  standsStillSeconds?: number | null
+  /** Goes on after closing and ends around opening time or later */
+  runsThroughNight?: boolean
+  /** The print time is the farm's average, not the file's own */
+  endEstimated?: boolean
 }
 
 export interface FilamentWant {

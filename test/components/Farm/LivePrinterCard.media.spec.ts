@@ -162,6 +162,12 @@ describe('LivePrinterCard next-print overlay', () => {
     expect(cleared(1)).toBe(false)
   })
 
+  it('says under the next print how it does for the night', () => {
+    const night = { ...suggestion, expectedEnd: new Date(3600_000).toISOString(), runsThroughNight: true }
+    expect(mountAt('idle', night).get('.lv-todo-night').text()).toMatch(/^Runs through the night, done ~/)
+    expect(mountAt('idle', suggestion).find('.lv-todo-night').exists()).toBe(false)
+  })
+
   it('keeps a printing card as it was', () => {
     const wrapper = mountAt('printing', suggestion)
     expect(wrapper.find('.lv-todo').exists()).toBe(false)
