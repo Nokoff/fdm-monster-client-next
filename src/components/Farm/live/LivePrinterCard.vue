@@ -767,8 +767,8 @@ const temps = computed(() => splitTemperatures(props.printer))
 
 /** The line under the header: workflow and operational issues (hardware faults use the band instead) */
 const flags = computed(() =>
-  // Offline / manual pause already show in the status badge; faults show in the band
-  props.alerts.filter((a) => a.kind === 'workflow' || (a.kind === 'info' && a.title !== 'Finished'))
+  // Offline / manual pause already show in the status badge; faults show in the band. A stalled print shows nowhere else
+  props.alerts.filter((a) => a.kind === 'workflow' || a.id.endsWith(':stalled') || (a.kind === 'info' && a.title !== 'Finished'))
 )
 const headline = computed(() => flags.value[0] ?? null)
 const moreFlags = computed(() => Math.max(0, flags.value.length - 1))

@@ -12,10 +12,10 @@ export type SoundCategory = 'failed' | 'paused' | 'offline' | 'lowUse' | 'warnin
 /** Most urgent first: several new alerts in one poll are spoken in this order, after the first one's tone */
 export const SOUND_CATEGORIES: { key: SoundCategory; label: string }[] = [
   { key: 'failed', label: 'Failed print or printer error' },
-  { key: 'paused', label: 'Paused print' },
+  { key: 'paused', label: 'Paused or stalled print' },
   { key: 'offline', label: 'Printer or server offline' },
   { key: 'lowUse', label: 'Low utilisation' },
-  { key: 'warning', label: 'Order warnings' },
+  { key: 'warning', label: 'Order and website warnings' },
   { key: 'finished', label: 'Print finished' }
 ]
 
@@ -25,7 +25,7 @@ export function soundCategory(a: LiveAlert): SoundCategory | null {
   if (a.kind === 'hardware') return 'failed'
   if (a.kind === 'workflow') return 'warning'
   if (a.id.endsWith(':offline') || a.id.endsWith(':unknown')) return 'offline'
-  if (a.id.endsWith(':paused') || a.id.includes(':pause-printer:')) return 'paused'
+  if (a.id.endsWith(':paused') || a.id.includes(':pause-printer:') || a.id.endsWith(':stalled')) return 'paused'
   if (a.id.includes(':complete:')) return 'finished'
   return null
 }
@@ -121,7 +121,7 @@ export function createAlertWatcher() {
       entry.last = now
       if (entry.sounded || acks[a.id]) continue
       let hold = category === 'offline' && a.id !== 'server' ? OFFLINE_HOLD_MS : 0
-      const pause = category === 'paused' || a.id.includes(':pause-error:')
+      const pause = (category === 'paused' && !a.id.endsWith(':stalled')) || a.id.includes(':pause-error:')
       const delay = pause && a.printerId !== null ? autoResumeDelay(a.printerId) : null
       if (delay !== null) hold = autoResumeHoldMs(delay)
       if (now - entry.since < hold) continue

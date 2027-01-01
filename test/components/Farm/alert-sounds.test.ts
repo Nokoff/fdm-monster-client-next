@@ -32,6 +32,21 @@ describe('soundCategory', () => {
   })
 })
 
+it('sounds a stalled print as a pause and a stopped website link as an order warning', () => {
+  const stalled = alert('1:stalled', { title: 'Print not moving', detail: 'No progress since 10:05, at 42%' })
+  const link = alert('farm:orders-stale', { kind: 'workflow', printerName: 'Farm', title: 'Website orders not arriving', detail: 'None since 10:00' })
+  expect([stalled, link].map(soundCategory)).toEqual(['paused', 'warning'])
+  expect(link.printerId).toBeNull()
+  expect([stalled, link].map(alertSpeech)).toEqual([
+    'Printer 1: Print not moving. No progress since 10:05, at 42%',
+    'Farm: Website orders not arriving'
+  ])
+  // Auto-resume only clears pauses, so this one does not wait for it
+  const update = createAlertWatcher()
+  update([], {}, 0)
+  expect(update([stalled, link], {}, 5000, () => 15)).toEqual([stalled, link])
+})
+
 describe('createAlertWatcher', () => {
   it('stays quiet about what is there on opening, then sounds each new alert once, most urgent first', () => {
     const update = createAlertWatcher()

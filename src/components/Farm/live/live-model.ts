@@ -193,9 +193,20 @@ export function atRiskAlert(risks: OrderRisk[], now: number, id = atRiskId(risks
   }
 }
 
-/** The alerts someone has to act on now: red ones, orders that will be late, and a paused printer, which stands still until it is seen to */
+/** The server's ids for a website link that stopped: nothing else on the page shows it */
+const WEBSITE_LINK_IDS = ['farm:orders-stale', 'farm:status-stuck', 'farm:files-failed']
+
+/**
+ * The alerts someone has to act on now: red ones, orders that will be late, a website link that stopped, and a paused
+ * or stalled printer, which stands still until it is seen to
+ */
 export function needsSomeoneNow(a: LiveAlert): boolean {
-  return a.severity === 'critical' || a.id.startsWith(AT_RISK_ID) || /^\d+:(paused$|pause-printer:)/.test(a.id)
+  return (
+    a.severity === 'critical' ||
+    a.id.startsWith(AT_RISK_ID) ||
+    WEBSITE_LINK_IDS.includes(a.id) ||
+    /^\d+:(paused$|stalled$|pause-printer:)/.test(a.id)
+  )
 }
 
 /** Worst severity among the alerts that are still showing (info does not count as attention) */

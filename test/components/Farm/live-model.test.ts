@@ -264,3 +264,9 @@ describe('orders at risk', () => {
     expect(atRiskId([risk('0001'), risk('0003')], [id])).not.toBe(id)
   })
 })
+
+it('asks for someone now for a stalled print and a website link that stopped, not for every warning', () => {
+  const needed = (id: string) => needsSomeoneNow({ id, severity: 'warning' } as Parameters<typeof needsSomeoneNow>[0])
+  expect(['1:stalled', 'farm:orders-stale', 'farm:status-stuck', 'farm:files-failed'].every(needed)).toBe(true)
+  expect(needed('farm:low-utilisation')).toBe(false)
+})
