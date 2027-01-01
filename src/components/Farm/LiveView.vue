@@ -41,6 +41,10 @@
         v-if="!wall && !guestAccess.isGuest"
         :attach="isFullscreen ? rootRef ?? undefined : undefined"
       />
+      <LivePatterns
+        v-if="!wall && !guestAccess.isGuest"
+        :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      />
       <LiveSoundMenu
         v-if="!wall || classic"
         :prefs="soundPrefs"
@@ -835,6 +839,7 @@ import LivePrinterCard from './live/LivePrinterCard.vue'
 import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import LiveNotReadyQueue from './live/LiveNotReadyQueue.vue'
 import LiveAsk from './live/LiveAsk.vue'
+import LivePatterns from './live/LivePatterns.vue'
 import LiveSoundMenu from './live/LiveSoundMenu.vue'
 import LiveResumeDelay from './live/LiveResumeDelay.vue'
 import {

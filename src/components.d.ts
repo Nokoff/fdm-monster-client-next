@@ -59,6 +59,7 @@ declare module 'vue' {
     LiveNextPrint: typeof import('./components/Farm/live/LiveNextPrint.vue')['default']
     LiveNotReadyQueue: typeof import('./components/Farm/live/LiveNotReadyQueue.vue')['default']
     LiveOverviewStrip: typeof import('./components/Farm/live/LiveOverviewStrip.vue')['default']
+    LivePatterns: typeof import('./components/Farm/live/LivePatterns.vue')['default']
     LivePrinterCard: typeof import('./components/Farm/live/LivePrinterCard.vue')['default']
     LiveReadyQueue: typeof import('./components/Farm/live/LiveReadyQueue.vue')['default']
     LiveResumeDelay: typeof import('./components/Farm/live/LiveResumeDelay.vue')['default']
