@@ -88,7 +88,7 @@
             <span
               v-if="a.detail && a.detail !== a.title"
               class="lv-alert-detail"
-              :class="{ 'is-long': a.id.startsWith(AT_RISK_ID) }"
+              :class="{ 'is-long': a.printerId === null }"
               :title="a.detail"
             >{{ a.detail }}</span>
           </div>
@@ -133,7 +133,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { AT_RISK_ID, clockTime, eta, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
+import { clockTime, eta, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
 
 /** "14:05", with the weekday when it started on another day */
 const sinceText = (at: number) => eta(Date.now(), (at - Date.now()) / 1000)
