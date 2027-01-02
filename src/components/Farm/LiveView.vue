@@ -2,10 +2,10 @@
   <div
     ref="rootRef"
     class="live-root"
-    :class="{ 'live-wall': wall, 'is-fullscreen': isFullscreen, 'is-classic': classic }"
+    :class="{ 'live-wall': wall, 'is-fullscreen': isFullscreen, 'is-classic': classic, 'farm-layout': !classic }"
     @keydown.esc="onEscape"
   >
-    <!-- Toolbar: title, data freshness, alerts, and every display setting in one row -->
+    <!-- Keep the controls mounted so open dialogs and sound settings survive layout changes. -->
     <div class="lv-toolbar">
       <!-- The wall screen has no menu or top bar, so it carries the brand itself -->
       <img
@@ -14,7 +14,7 @@
         class="lv-brand"
         :src="imgLogo"
       />
-      <h1 class="lv-title">{{ wall && !classic ? 'Heartfelt Print Farm' : 'Live' }}</h1>
+      <h1 class="lv-title">{{ classic ? 'Live' : wall ? 'Heartfelt Print Farm' : 'Print farm' }}</h1>
       <span
         class="lv-fresh"
         :class="`fresh-${freshness.state}`"
@@ -36,6 +36,11 @@
         title="A new version of the print farm is installed. Reload this page to use it."
         @click="reloadApp()"
       >Update ready</v-btn>
+      <v-btn v-if="!classic && !wall" variant="tonal" prepend-icon="tune"
+        :aria-expanded="toolsOpen" aria-controls="farm-tools" @click="toolsOpen = !toolsOpen"
+      >{{ xs ? 'More' : 'Tools & automation' }}</v-btn>
+      <v-btn v-if="!classic && !wall && !xs" variant="tonal" prepend-icon="tv" @click="enterWall">Wall view</v-btn>
+      <div id="farm-tools" v-show="classic || wall || toolsOpen" class="farm-tools">
       <!-- Each question costs money, so guests do not get it -->
       <LiveAsk
         v-if="!wall && !guestAccess.isGuest"
@@ -424,7 +429,7 @@
         </v-menu>
 
         <v-btn
-          v-if="!xs"
+          v-if="classic && !xs"
           size="small"
           variant="tonal"
           prepend-icon="tv"
@@ -457,6 +462,7 @@
           @click="exitWall"
         >Exit wall screen</v-btn>
       </template>
+      </div>
     </div>
 
     <LiveOverviewStrip
@@ -495,7 +501,7 @@
       @goto="gotoPrinter"
     />
 
-    <div class="lv-workspace" :class="{ 'has-queue': readyQueueAvailable && !wall && !classic }">
+    <div class="lv-workspace">
       <section class="lv-printers" aria-label="Printers">
         <!-- Single-printer focus -->
         <div
@@ -541,23 +547,31 @@
         </div>
 
         <!-- Grid -->
-        <div
-          v-else
-          class="lv-grid"
-          :class="{ 'is-stale': freshness.state === 'stale' }"
-          :style="gridStyle"
-        >
-          <LivePrinterCard
-            v-for="p in visible"
-            :id="`live-printer-${p.printerId}`"
-            :key="p.printerId"
-            v-bind="cardProps(p)"
-            :density="wall ? 'standard' : prefs.density"
-            :wall="wall"
-            :classic="classic"
-            :class="{ 'show-wall-camera': wall && wallCameras }"
-            v-on="cardEvents(p)"
-          />
+        <div v-else class="farm-groups">
+          <section v-for="group in printerGroups" :key="group.kind" :class="'farm-' + group.kind">
+            <button v-if="group.kind === 'idle' || group.kind === 'offline'" type="button"
+              class="farm-group-toggle" :aria-expanded="!folded[group.kind]"
+              @click="toggleGroup(group.kind)"
+            >{{ group.kind === 'idle' ? 'Idle' : 'Offline' }} ({{ group.items.length }})
+              <v-icon>{{ folded[group.kind] ? 'expand_more' : 'expand_less' }}</v-icon>
+            </button>
+            <div v-show="!folded[group.kind] || draggingRef" class="lv-grid"
+              :class="{ 'is-stale': freshness.state === 'stale' }"
+              :style="group.kind === 'custom' || prefs.columns ? gridStyle : undefined">
+              <LivePrinterCard
+                v-for="p in group.items"
+                :id="`live-printer-${p.printerId}`"
+                :key="p.printerId"
+                v-bind="cardProps(p)"
+                :density="wall ? 'standard' : prefs.density"
+                :wall="wall"
+                :classic="classic"
+                :summary="group.kind === 'idle' || group.kind === 'offline'"
+                :class="{ 'show-wall-camera': wall && wallCameras }"
+                v-on="cardEvents(p)"
+              />
+            </div>
+          </section>
         </div>
 
         <div
@@ -603,6 +617,7 @@
           Website unavailable. Showing the last retrieved queue.
         </p>
         <LiveReadyQueue
+          :modern="!classic"
           id="live-ready-queue"
           v-show="!queueCollapsed || wall || classic"
           v-model:expanded="readyQueueExpanded"
@@ -636,6 +651,13 @@
         />
       </aside>
     </div>
+
+    <nav v-if="!classic && !wall" class="farm-nav" aria-label="Print farm shortcuts">
+      <button type="button" @click="jumpTo('farm')"><v-icon>home</v-icon>Farm</button>
+      <button v-if="readyQueueAvailable" type="button" @click="jumpTo('queue')"><v-icon>layers</v-icon>Queue</button>
+      <button v-if="loaded" type="button" @click="jumpTo('alerts')"><v-icon>warning_amber</v-icon>Alerts</button>
+      <button type="button" @click="jumpTo('tools')"><v-icon>more_horiz</v-icon>More</button>
+    </nav>
 
     <!-- Printer event history -->
     <v-dialog
@@ -829,7 +851,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import imgLogo from '@/assets/logo.svg'
 import { socketState } from '@/shared/socketio.service'
@@ -930,8 +952,8 @@ provide(LIVE_IMAGE_KEY, (src: string, title?: string) => {
   if (src) imageView.value = { src, title }
 })
 const { xs, width } = useDisplay()
-const queuePanelOpen = ref<boolean | null>(null)
-const queueCollapsed = computed(() => !(queuePanelOpen.value ?? width.value >= 1280))
+const queuePanelOpen = ref(true)
+const queueCollapsed = computed(() => !queuePanelOpen.value)
 const printers = ref<LivePrinter[]>([])
 const loaded = ref(false)
 const pollError = ref<string | null>(null)
@@ -1796,6 +1818,42 @@ const visible = computed(() => {
   return [...list].sort(sorters[prefs.sort])
 })
 
+const toolsOpen = ref(false)
+type FarmGroup = 'active' | 'idle' | 'offline' | 'custom'
+const folded = reactive<Record<FarmGroup, boolean>>({ active: false, idle: width.value < 700, offline: width.value < 700, custom: false })
+
+function toggleGroup(group: FarmGroup) {
+  folded[group] = !folded[group]
+}
+
+// Reuse the existing filtered order and card components, including their drag targets.
+const printerGroups = computed(() => {
+  const groups: Record<FarmGroup, LivePrinter[]> = { active: [], idle: [], offline: [], custom: [] }
+  for (const printer of visible.value) {
+    const status = displayStatus(printer)
+    if (classic.value || (!wall.value && prefs.sort !== 'default')) groups.custom.push(printer)
+    else if (status === 'idle') groups.idle.push(printer)
+    else if (matchesFilter(printer, 'offline')) groups.offline.push(printer)
+    else groups.active.push(printer)
+  }
+  return (Object.keys(groups) as FarmGroup[]).filter(kind => groups[kind].length)
+    .map(kind => ({ kind, items: groups[kind] }))
+})
+
+async function jumpTo(target: 'farm' | 'queue' | 'alerts' | 'tools') {
+  toolsOpen.value = target === 'tools' && !toolsOpen.value
+  if (target === 'queue') queuePanelOpen.value = true
+  if (target === 'farm') {
+    focusId.value = null
+    clearFilters()
+  }
+  await nextTick()
+  const root = rootRef.value
+  const node = target === 'queue' ? root?.querySelector('.lv-queue')
+    : target === 'alerts' ? root?.querySelector('.lv-alerts') : root
+  node?.scrollIntoView({ block: 'start' })
+}
+
 /** The narrowest a printer card stays usable; columns are only dropped once cards reach this */
 const MIN_CARD_PX = 240
 
@@ -1815,6 +1873,7 @@ const gridStyle = computed(() => {
 })
 
 function setFilter(f: LiveFilter) {
+  if (f === 'offline' || f === 'idle') folded[f] = false
   if (wall.value) return
   prefs.filter = prefs.filter === f ? 'all' : f
 }
@@ -1840,6 +1899,8 @@ function stepFocus(step: number) {
 }
 
 function gotoPrinter(printerId: number) {
+  folded.idle = false
+  folded.offline = false
   if (focusId.value !== null) {
     focusId.value = printerId
     return
@@ -1963,7 +2024,7 @@ watch(wall, (on) => {
   else url.searchParams.delete('wall')
   window.history.replaceState(window.history.state, '', url)
 })
-const wallCameras = ref(false)
+const wallCameras = ref(true)
 const isFullscreen = ref(false)
 const readyQueueLimit = computed(() => (wall.value ? 8 : 10))
 const visibleReadyEntries = computed(() =>
@@ -2319,8 +2380,15 @@ onUnmounted(() => {
 }
 
 .live-root:not(.is-classic) {
-  --lv-bg: #0b1119;
-  --lv-surface: #121b26;
+  --lv-green: #58ea93;
+  --lv-amber: #ffc54f;
+  --lv-red: #ff7483;
+  --lv-text: #f5f8ff;
+  --lv-text-2: #becde0;
+  --lv-text-3: #a3b5cc;
+  --lv-border: #304259;
+  --lv-bg: #070f1c;
+  --lv-surface: #111e30;
   --lv-surface-2: #192536;
 }
 
@@ -2472,33 +2540,121 @@ onUnmounted(() => {
   margin-top: 0;
 }
 
-@media (min-width: 1280px) {
-  .lv-workspace.has-queue {
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 22vw, 348px);
+.farm-tools { display: contents; }
+.farm-layout .lv-toolbar {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 10px;
+  padding-block: 6px;
+}
+.farm-layout:not(.live-wall) .farm-tools {
+  flex: 1 1 100%;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+.farm-tools > * { max-width: 100%; }
+.farm-layout .lv-title { font-weight: 750; font-size: 1.45rem; }
+.farm-layout .lv-workspace { grid-template-columns: minmax(0, 1fr); }
+.farm-groups { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.farm-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-weight: 600;
+}
+.farm-idle .farm-group-toggle { color: var(--lv-amber); }
+.farm-layout .lv-printers { container: printers / inline-size; }
+.farm-groups .lv-grid { grid-template-columns: minmax(0, 1fr); }
+@container printers (min-width: 640px) {
+  .farm-groups .lv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .farm-active .lv-card:only-child { grid-column: 1 / -1; }
+}
+@container printers (min-width: 1120px) {
+  .farm-idle .lv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .farm-idle, .farm-offline { display: grid; grid-template-columns: 126px minmax(0, 1fr); gap: 8px; }
+  .farm-group-toggle { align-self: center; justify-content: space-between; }
+}
+@container printers (min-width: 1380px) {
+  .farm-active .lv-grid:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .farm-active .lv-grid:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.farm-layout .lv-queue, .farm-layout :deep(.lv-alerts) { scroll-margin-top: calc(var(--v-layout-top, 0px) + 80px); }
+.farm-layout .lv-queue { container: queue / inline-size; }
+.farm-layout :deep(.lv-rq-actions) { flex-wrap: wrap; }
+.farm-layout :deep(.lv-rq-hint), .farm-layout :deep(.lv-nr-hint) { font-size: .78rem; }
+.farm-layout :deep(.lv-rq-review.v-btn) {
+  background: #ff97c3;
+  color: #20121b;
+  font-weight: 700;
+}
+.farm-layout :deep(.lv-rq-review .lv-rq-btn-text) { display: inline; }
+.farm-layout :deep(.lv-nr-row) { padding-block: 9px; }
+.farm-layout :deep(.lv-nr-body) { flex: 1; }
+.farm-layout :deep(.lv-alerts:not(.is-calm)) { border-color: var(--lv-amber); }
+.farm-layout :deep(.lv-alerts:has(.tone-red)) { border-color: var(--lv-red); }
+.farm-layout :deep(.lv-stat[data-stat=idle]:not(.is-zero)) { --lv-tone: var(--lv-amber); }
+.farm-layout :deep(.lv-stat[data-stat=offline]) { --lv-tone: var(--lv-text-2); }
+.farm-layout :deep(.lv-rq-img), .farm-layout :deep(.lv-nr-img) {
+  width: 100px;
+  border-radius: 10px;
+  opacity: 1;
+}
+.farm-layout :deep(.lv-rq-img:not(.is-head)), .farm-layout :deep(.lv-nr-img) { height: 100px; }
+@container queue (min-width: 1440px) {
+  .farm-layout :deep(.lv-nr-list) { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); }
+}
+@media (min-width: 1600px) {
+  .farm-layout .lv-queue:not(.is-collapsed):has(.lv-rq):has(.lv-nr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     align-items: start;
+    gap: 12px;
   }
-
-  .lv-workspace.has-queue:has(.lv-queue.is-collapsed) {
-    grid-template-columns: minmax(0, 1fr) 38px;
-  }
-
-  .has-queue .lv-queue {
-    position: sticky;
-    top: calc(var(--v-layout-top, 0px) + 54px);
-    max-height: calc(100dvh - var(--v-layout-top, 0px) - 66px);
-    overflow: auto;
-    scrollbar-width: thin;
-  }
-
-  .lv-queue.is-collapsed .lv-queue-toggle {
-    width: 100%;
-    height: auto;
-    min-width: 0;
-    padding: 10px 0;
-    writing-mode: vertical-rl;
+  .lv-queue-toggle, .lv-queue-stale { grid-column: 1 / -1; justify-self: start; }
+}
+.farm-nav { display: none; }
+@media (max-width: 699px) {
+  .farm-layout:not(.live-wall) { padding-bottom: calc(85px + env(safe-area-inset-bottom)); }
+  .farm-layout .lv-clock { display: none; }
+  .farm-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .farm-active, .farm-custom, .farm-groups section:has([aria-expanded=true].farm-group-toggle),
+  .farm-groups section:has(.is-drop-ready) { grid-column: 1 / -1; }
+  .farm-group-toggle {
+    min-height: 48px;
     background: var(--lv-surface);
     border: 1px solid var(--lv-border);
+    border-radius: 10px;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0 12px;
+    margin-bottom: 6px;
   }
+  .farm-layout .lv-toolbar { gap: 4px; }
+  .farm-layout .lv-title { font-size: 1.1rem; }
+  .farm-layout :deep(.lv-rq-img), .farm-layout :deep(.lv-nr-img) { width: 80px; }
+  .farm-layout :deep(.lv-rq-img:not(.is-head)), .farm-layout :deep(.lv-nr-img) { height: 80px; }
+  .farm-nav {
+    position: fixed;
+    z-index: 8;
+    inset: auto 0 0;
+    display: flex;
+    background: var(--lv-bg);
+    border-top: 1px solid var(--lv-border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .farm-nav button {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 10px;
+    font-size: .8rem;
+  }
+  .farm-nav button:is(:hover, :focus-visible) { color: #f783b8; }
 }
 
 .lv-brand {

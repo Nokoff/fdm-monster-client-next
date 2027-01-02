@@ -7,6 +7,8 @@
       `layout-${layout}`,
       {
         'is-wall': wall,
+        'farm-summary': summary && !expandedCard,
+        'farm-preview': mobilePreview && !expandedCard,
         'is-classic': classic,
         'has-model': thumbnail && cameraSrc && !cameraFailed && printer.fileName && density !== 'compact',
         'is-standard': standardCard,
@@ -68,6 +70,11 @@
           :icon="style.icon"
           :title="style.label"
         />
+        <button v-if="summary || mobilePreview" type="button" class="farm-expand"
+          :class="{ 'mobile-only': !summary }" :aria-expanded="expandedCard"
+          :aria-label="`Details for ${printer.name}`" @click="expandedCard = !expandedCard">
+          <v-icon>{{ expandedCard ? 'expand_less' : 'expand_more' }}</v-icon>
+        </button>
         <v-btn
           v-if="!wall"
           class="lv-logs-btn"
@@ -154,9 +161,12 @@
         >+{{ moreFlags }}</span>
       </div>
 
+      <div v-if="summary && !expandedCard && status === 'idle'" class="farm-summary-line">
+        {{ nextUnit ? nextUnit.ref : 'No job assigned' }}
+      </div>
       <!-- Camera or model preview with status overlays -->
       <div
-        v-if="!actionView"
+        v-if="!actionView && !(summary && !expandedCard)"
         class="lv-media"
         :class="{ 'has-todo': todo }"
       >
@@ -291,7 +301,7 @@
       </div>
 
       <LiveNextOverlay
-        v-if="todo"
+        v-if="todo && (!summary || expandedCard)"
         v-bind="todo"
         inline
         class="lv-todo-under"
@@ -311,6 +321,7 @@
 
       <!-- Print info -->
       <section class="lv-info">
+        <span v-if="mobilePreview && completion && !expandedCard" class="farm-eta">ETA {{ completion.label }}</span>
         <div
           v-if="printer.order && (density !== 'compact' || (!classic && hasJob))"
           class="lv-customer"
@@ -642,6 +653,7 @@ const props = defineProps<{
   alerts: LiveAlert[]
   density: LiveDensity
   layout?: 'grid' | 'focus'
+  summary?: boolean
   wall?: boolean
   classic?: boolean
   now: number
@@ -731,6 +743,7 @@ const previewTitle = computed(() =>
 )
 
 const layout = computed(() => props.layout ?? 'grid')
+const expandedCard = ref(false)
 const standardCard = computed(() => props.density === 'standard' && layout.value === 'grid' && !props.wall)
 const completion = computed(() => {
   const { remainingSeconds, state } = props.printer
@@ -764,6 +777,9 @@ const typeName = computed(() => {
 })
 const band = computed(() => pauseError(props.printer))
 const worst = computed(() => worstSeverity(props.alerts))
+// Alerts, pauses and recovery actions must remain visible even on small screens.
+const mobilePreview = computed(() => !props.wall && !props.classic && layout.value === 'grid'
+  && props.density === 'standard' && status.value === 'printing' && !initializing.value && !worst.value)
 const temps = computed(() => splitTemperatures(props.printer))
 
 /** The line under the header: workflow and operational issues (hardware faults use the band instead) */
@@ -911,6 +927,7 @@ const canUnload = computed(
 const NEXT_STATES = ['printing', 'paused', 'complete', 'idle', 'cancelled']
 const showNext = computed(
   () =>
+    (!props.summary || expandedCard.value) &&
     props.nextPrintsAvailable &&
     // A unit already sent here from the slicer is what prints next
     !sent.value.length &&
@@ -2176,6 +2193,56 @@ a.lv-unit {
 @media (prefers-reduced-motion: reduce) {
   .lv-bar > span {
     transition: none;
+  }
+}
+
+.lv-card:not(.is-classic) { border-radius: 13px; }
+.farm-expand { min-width: 40px; min-height: 44px; }
+.mobile-only, .farm-eta { display: none; }
+.farm-summary-line {
+  padding: 0 12px 5px;
+  color: var(--lv-text-2);
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+.farm-summary :is(.lv-info, .lv-controls, .lv-details-toggle),
+.farm-summary:not(:has(.farm-summary-line)) .lv-strip { display: none; }
+.farm-summary .lv-strip { padding-bottom: 10px; }
+.farm-summary .lv-type { display: none; }
+
+@media (min-width: 700px) and (max-width: 1379px) {
+  .lv-card.is-standard.farm-preview.layout-grid .lv-card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "head head" "flag flag" "media info" "media strip";
+    padding: 0 8px 8px;
+    column-gap: 8px;
+  }
+  .farm-preview .lv-head { grid-area: head; }
+  .farm-preview .lv-flag { grid-area: flag; }
+  .farm-preview .lv-media { grid-area: media; min-height: 145px; aspect-ratio: auto; border-radius: 8px; }
+  .farm-preview .lv-info { grid-area: info; min-width: 0; padding: 5px 0; }
+  .farm-preview .lv-strip { grid-area: strip; min-width: 0; padding: 4px 0; }
+  .farm-preview .lv-figures { flex-wrap: wrap; }
+}
+.farm-summary .lv-card-body { display: block; }
+@media (max-width: 699px) {
+  .mobile-only { display: block; }
+  .farm-preview .lv-type { display: none; }
+  .lv-card.farm-preview.layout-grid .lv-card-body {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    grid-template-areas: "head head" "flag flag" "media info";
+    padding: 0 8px 8px;
+  }
+  .farm-preview .lv-head { grid-area: head; padding-inline: 0; }
+  .farm-preview .lv-flag { grid-area: flag; }
+  .lv-card.farm-preview.layout-grid .lv-media { grid-area: media; aspect-ratio: auto; min-height: 88px; border-radius: 8px; }
+  .farm-preview .lv-info { grid-area: info; padding: 4px 8px; min-width: 0; }
+  .farm-preview .farm-eta { display: block; font-size: .85rem; color: var(--lv-text-2); }
+  .farm-preview .lv-figures { flex-wrap: wrap; }
+  .farm-preview :is(.lv-corners, .lv-strip, .lv-stats, .lv-controls, .lv-file, .lv-customer, .lv-logs-btn) {
+    display: none;
   }
 }
 </style>

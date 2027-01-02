@@ -1,13 +1,15 @@
 <template>
   <div
     class="lv-overview"
-    :class="{ 'is-classic': classic }"
+    :class="{ 'is-classic': classic, 'farm-metrics': !classic && !wall }"
     role="status"
     aria-label="Farm overview"
   >
     <button
       v-for="s in shownStats"
       :key="s.key"
+      :data-stat="s.key"
+      v-show="showMetric(s)"
       type="button"
       class="lv-stat"
       :class="[s.tone ? `tone-${s.tone}` : null, { 'is-active': s.filter && activeFilter === s.filter, 'is-zero': !s.value && s.dimWhenZero, 'needs-turnaround': s.urgent && s.value > 0 }]"
@@ -24,7 +26,7 @@
     </button>
 
     <div
-      v-if="!wall && foldedStats.length"
+      v-if="!wall && classic && foldedStats.length"
       class="lv-stat lv-stat-folded"
       :title="`Nothing ${foldedStats.map((s) => s.label.toLowerCase()).join(', ')} right now`"
     >
@@ -38,19 +40,23 @@
     >
       <v-icon v-if="classic" size="18" class="lv-stat-icon" aria-hidden="true">schedule</v-icon>
       <span class="lv-stat-text">
-        <span class="lv-stat-value">{{ nextDone ? nextDone.inText : '—' }}</span>
-        <span class="lv-stat-label text-truncate">{{ nextDone ? `Next done · ${nextDone.name}` : 'Next done' }}</span>
+        <span class="lv-stat-value">{{ nextDone ? (classic ? nextDone.inText : nextDone.at) : '—' }}</span>
+        <span class="lv-stat-label text-truncate">{{ classic ? (nextDone ? `Next done · ${nextDone.name}` : 'Next done') : 'Next finish' }}</span>
       </span>
       <span
-        v-if="doneWithinHour"
+        v-if="doneWithinHour && (classic || expanded)"
         class="lv-stat-aside"
       >{{ doneWithinHour }} within 1h</span>
     </div>
+    <button v-if="!classic && !wall" type="button" class="farm-stats-toggle"
+      :aria-expanded="expanded" aria-label="Additional farm statistics" @click="expanded = !expanded">
+      <v-icon>{{ expanded ? 'expand_less' : 'expand_more' }}</v-icon>
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { LivePrinter } from '@/backend/farm.service'
 import { displayStatus, duration, eta, turnaroundPriority, type LiveAlert, type StatusStyle } from './live-model'
 import type { LiveFilter } from './live-prefs'
@@ -178,12 +184,21 @@ const stats = computed<Stat[]>(() => {
     ]
   }
   if (props.classic) return list
-  const order = ['total', 'printing', 'check', 'util', 'attention', 'finished', 'idle', 'queue', 'paused', 'offline']
+  const order = ['total', 'printing', 'idle', 'offline', 'util', 'paused', 'finished', 'attention', 'check', 'queue']
   return order.flatMap((key) => list.filter((stat) => stat.key === key))
 })
 
 const folds = (s: Stat) => (s.foldWhenZero || (props.classic && ['attention', 'finished', 'idle', 'queue'].includes(s.key))) && !s.value && props.activeFilter !== s.filter
-const shownStats = computed(() => stats.value.filter((s) => !folds(s)))
+const expanded = ref(false)
+const shownStats = computed(() => stats.value.filter(s =>
+  props.classic || props.wall ? !folds(s) : true
+))
+function showMetric(s: Stat) {
+  return props.classic || props.wall || expanded.value
+    || ['total', 'printing', 'idle', 'offline', 'util'].includes(s.key)
+    || (!!s.filter && s.filter === props.activeFilter)
+    || (['paused', 'finished'].includes(s.key) && s.value > 0)
+}
 const foldedStats = computed(() => stats.value.filter(folds))
 
 const nextDone = computed(() => {
@@ -344,5 +359,26 @@ button.lv-stat:focus-visible {
   .lv-stat-value {
     font-size: 1.05rem;
   }
+}
+
+.farm-stats-toggle {
+  background: var(--lv-surface);
+  min-width: 40px;
+  color: var(--lv-text-2);
+}
+.farm-metrics .lv-stat { min-width: 0; flex: 1 1 110px; }
+.farm-metrics .lv-stat-value { font-size: 1.55rem; }
+.farm-metrics .lv-stat-label { font-size: .83rem; }
+.farm-metrics [data-stat=util] .lv-stat-value { color: var(--lv-text); }
+.farm-metrics .lv-stat-text { flex: 1; }
+.farm-metrics .lv-stat-aside { display: none; }
+@media (max-width: 699px) {
+  .farm-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 36px; }
+  .farm-metrics .lv-stat { padding: 4px 1px; min-height: 58px; text-align: center; }
+  .farm-metrics .lv-stat-label { font-size: .7rem; overflow-wrap: anywhere; }
+  .farm-metrics .lv-stat-text { flex-direction: column-reverse; }
+  .farm-metrics .lv-stat-value { font-size: 1.18rem; }
+  .farm-stats-toggle { grid-area: 1 / 5; min-width: 0; grid-row: 1 / span 3; }
+  .farm-metrics:has(.farm-stats-toggle[aria-expanded=false]) :is([data-stat=util], .lv-stat-wide) { display: none; }
 }
 </style>

@@ -236,6 +236,7 @@
                 v-bind="menu"
                 size="small"
                 variant="text"
+                :class="{ 'lv-rq-review': modern }"
                 prepend-icon="lightbulb"
                 :loading="busy === e.ref"
                 :disabled="!printers.length || e.printFix"
@@ -244,8 +245,8 @@
                     ? 'Waiting for the fixed file from the artist'
                     : 'Which printer suits it best, from the colours loaded and when each is free. Pick one once you\'ve sent it from the slicer.'
                 "
-                :aria-label="`Suggest a printer for ${e.ref}`"
-              ><span class="lv-rq-btn-text">Suggest</span></v-btn>
+                :aria-label="modern ? `Review job ${e.ref} and suggested printers` : `Suggest a printer for ${e.ref}`"
+              ><span class="lv-rq-btn-text">{{ modern ? 'Review job' : 'Suggest' }}</span></v-btn>
             </template>
             <v-card
               class="lv-sg"
@@ -351,6 +352,7 @@ import { isEmptyImage, useLiveImage } from './live-image'
 const openImage = useLiveImage()
 
 const props = defineProps<{
+  modern?: boolean
   entries: ReadyQueueEntry[]
   shown: ReadyQueueEntry[]
   /** Unit ref → name of the printer it is suggested for next */
