@@ -48,6 +48,7 @@
       />
       <LiveWeek
         v-if="!wall && !guestAccess.isGuest"
+        :printers="printers"
         :attach="isFullscreen ? rootRef ?? undefined : undefined"
       />
       <LivePatterns
@@ -1596,7 +1597,7 @@ function trackAlerts() {
 // ---- The farm's own alerts (low utilisation) and when they count ---------------------------------------------
 
 const farmAlerts = ref<LiveAlert[]>([])
-const alertSettings = ref<LiveAlertSettings>({ lowUseBelow: 50, lowUseMinutes: 10 })
+const alertSettings = ref<LiveAlertSettings>({ lowUseBelow: 50, lowUseMinutes: 10, remindMinutes: 30 })
 let alertSettingsSaving = false
 let farmAlertsAt = 0
 let farmAlertsFailures = 0

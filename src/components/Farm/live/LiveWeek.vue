@@ -10,10 +10,12 @@
         size="small"
         variant="tonal"
         prepend-icon="bar_chart"
-        title="This week so far, next to last week"
+        title="The coming 7 days, and this week so far next to last week"
       >Week</v-btn>
     </template>
     <v-card class="lw-card">
+      <LiveAhead :printers="printers" />
+      <h3 class="lw-head">This week so far</h3>
       <div
         v-if="failed"
         role="alert"
@@ -55,9 +57,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { FarmService, type WeekFigures } from '@/backend/farm.service'
+import LiveAhead from './LiveAhead.vue'
 import { countedSince, weekRows } from './live-week'
 
-defineProps<{ attach?: HTMLElement }>()
+defineProps<{ attach?: HTMLElement; printers?: { printerId: number; name: string }[] }>()
 
 const open = ref(false)
 const failed = ref(false)
@@ -88,6 +91,11 @@ const foot = computed(() => {
   max-height: min(70vh, 600px);
   overflow-y: auto;
   padding: 12px 14px;
+  font-size: 0.875rem;
+}
+
+.lw-head {
+  margin: 16px 0 6px;
   font-size: 0.875rem;
 }
 

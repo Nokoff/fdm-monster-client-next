@@ -52,6 +52,7 @@ declare module 'vue' {
     HelpOverlay: typeof import('./components/HelpOverlay/HelpOverlay.vue')['default']
     HomeToolbar: typeof import('./components/PrinterGrid/HomeToolbar.vue')['default']
     JsonViewerDialog: typeof import('./components/Generic/Dialogs/JsonViewerDialog.vue')['default']
+    LiveAhead: typeof import('./components/Farm/live/LiveAhead.vue')['default']
     LiveAlertPanel: typeof import('./components/Farm/live/LiveAlertPanel.vue')['default']
     LiveAsk: typeof import('./components/Farm/live/LiveAsk.vue')['default']
     LiveDay: typeof import('./components/Farm/live/LiveDay.vue')['default']

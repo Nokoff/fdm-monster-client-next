@@ -70,7 +70,7 @@ beforeEach(() => {
   vi.spyOn(FarmService, 'getPowerLossResume').mockRejectedValue(new Error())
   vi.spyOn(FarmService, 'getTangleResume').mockRejectedValue(new Error())
   vi.spyOn(FarmService, 'getFeederResume').mockRejectedValue(new Error())
-  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue({ alerts: [], settings: { lowUseBelow: 50, lowUseMinutes: 10 } })
+  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue({ alerts: [], settings: { lowUseBelow: 50, lowUseMinutes: 10, remindMinutes: 30 } })
   vi.spyOn(FarmService, 'getAiDetection').mockResolvedValue({ printers: [] })
   vi.spyOn(HeartfeltService, 'orders').mockImplementation(async () => orders())
   vi.spyOn(HeartfeltService, 'nextPrints').mockResolvedValue({})
@@ -226,7 +226,7 @@ it("shows the server's farm alert since it started, and changes when it counts f
   const since = '2026-01-05T08:00:00.000Z'
   const lowUse = alert('farm:low-utilisation', { printerId: null, printerName: 'Farm', since })
   // The printers' own alerts come with the printers: not listed twice
-  const answer = { alerts: [lowUse, alert('1:paused')], settings: { lowUseBelow: 40, lowUseMinutes: 20 } }
+  const answer = { alerts: [lowUse, alert('1:paused')], settings: { lowUseBelow: 40, lowUseMinutes: 20, remindMinutes: 30 } }
   vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue(answer)
   wrapper = mountLive()
   await flushPromises()
@@ -234,8 +234,8 @@ it("shows the server's farm alert since it started, and changes when it counts f
   expect(vm().firstSeen['farm:low-utilisation']).toBe(Date.parse(since))
   expect(vm().alertSettings.lowUseBelow).toBe(40)
 
-  const save = vi.spyOn(FarmService, 'setLiveAlertSettings').mockResolvedValue({ settings: { lowUseBelow: 0, lowUseMinutes: 20 } })
-  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue({ alerts: [], settings: { lowUseBelow: 0, lowUseMinutes: 20 } })
+  const save = vi.spyOn(FarmService, 'setLiveAlertSettings').mockResolvedValue({ settings: { lowUseBelow: 0, lowUseMinutes: 20, remindMinutes: 30 } })
+  vi.spyOn(FarmService, 'getLiveAlerts').mockResolvedValue({ alerts: [], settings: { lowUseBelow: 0, lowUseMinutes: 20, remindMinutes: 30 } })
   await vm().setAlertSettings({ lowUseBelow: 0 })
   await flushPromises()
   expect(save).toHaveBeenCalledWith({ lowUseBelow: 0 })

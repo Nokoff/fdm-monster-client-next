@@ -158,6 +158,38 @@ export interface LiveAlertSettings {
   lowUseBelow: number
   /** ...for this many minutes in a row, so the gap between two jobs does not count */
   lowUseMinutes: number
+  /** One reminder when a stopped printer still waits for someone after this many minutes (0 = never) */
+  remindMinutes: number
+}
+
+export interface WeekAhead {
+  until: string
+  models: {
+    printerModel: string | null
+    working: number
+    /** Names of the printers that are offline, in error or disabled */
+    out: string[]
+    units: number
+    unitsNotReady: number
+    busyUntil: string | null
+    /** Units that will not be done within the week */
+    unitsLater: number
+    printSeconds: number
+    /** How many more prints of that length fit in */
+    room: number
+  }[]
+  unitsWithoutPrinter: number
+}
+
+export interface WhatIf {
+  name: string
+  until: string
+  /** It is out of use now: the answer is about having it back then */
+  outNow: boolean
+  late: { orderNumber: string; text: string }[]
+  later: { orderNumber: string; expectedAt: string; was: string }[]
+  rescued: string[]
+  lateAnyway: number
 }
 
 export interface LivePrinter {
@@ -452,6 +484,18 @@ export class FarmService extends BaseService {
   /** This week so far and last week. Staff only. */
   static async getLiveWeek() {
     return await this.get<{ current: WeekFigures; last: WeekFigures }>('/api/v2/farm/live/week')
+  }
+
+  /** The room in the coming 7 days, per printer model. Staff only. */
+  static async getLiveAhead() {
+    return await this.get<WeekAhead>('/api/v2/farm/live/ahead')
+  }
+
+  /** Which orders would be late with this printer out for some days. Changes nothing. Staff only. */
+  static async getWhatIf(printerId: number, days: number, finishPrint: boolean) {
+    return await this.get<WhatIf>(
+      `/api/v2/farm/live/what-if?printerId=${printerId}&days=${days}&finishPrint=${finishPrint}`
+    )
   }
 
   /** Null when one visit would not free two printers. Staff only. */

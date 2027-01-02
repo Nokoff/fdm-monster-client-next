@@ -31,6 +31,25 @@
             </v-btn>
           </div>
 
+          <v-text-field
+            v-if="remindMinutes !== null"
+            v-model.number="remindMinutes"
+            type="number"
+            min="0"
+            max="1440"
+            step="5"
+            label="Remind me when a stopped printer still waits after (minutes)"
+            hint="One more message, in your working hours, to the channels that have the reminder ticked. 0 = never."
+            persistent-hint
+            variant="outlined"
+            density="comfortable"
+            style="max-width: 480px"
+            class="mb-4"
+            :loading="savingRemind"
+            :rules="[remindRule]"
+            @change="saveRemind"
+          />
+
           <!-- Editor -->
           <v-card
             v-if="editorOpen"
@@ -487,6 +506,7 @@ import {
   NotificationChannelType,
   NotificationService
 } from '@/backend/notification.service'
+import { FarmService } from '@/backend/farm.service'
 import { useProfileStore } from '@/store/profile.store'
 import { useSnackbar } from '@/shared/snackbar.composable'
 
@@ -496,7 +516,7 @@ const profileStore = useProfileStore()
 const snackbar = useSnackbar()
 
 const channels = ref<NotificationChannelDto[]>([])
-const events = ref<string[]>(['print.started', 'print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.new', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
+const events = ref<string[]>(['print.started', 'print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.new', 'farm.reminder', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
 const editorOpen = ref(false)
 const form = ref<Editing>(emptyForm())
 const formRef = ref()
@@ -512,6 +532,30 @@ const typeOptions = [
   { title: 'Webhook (JSON)', value: 'webhook' },
   { title: 'WhatsApp call', value: 'whatsapp' }
 ]
+
+/** Null until loaded */
+const remindMinutes = ref<number | null>(null)
+const savingRemind = ref(false)
+const remindOk = (v: unknown) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 1440
+const remindRule = (v: unknown) => (v !== '' && remindOk(Number(v))) || '0 to 1440'
+
+async function loadRemind() {
+  remindMinutes.value = (await FarmService.getLiveAlerts()).settings.remindMinutes
+}
+
+async function saveRemind() {
+  if (!remindOk(remindMinutes.value)) return
+  savingRemind.value = true
+  try {
+    await FarmService.setLiveAlertSettings({ remindMinutes: remindMinutes.value! })
+    snackbar.info('Reminder saved')
+  } catch {
+    snackbar.error('The reminder could not be saved')
+    await loadRemind().catch(() => undefined)
+  } finally {
+    savingRemind.value = false
+  }
+}
 
 const required = (v?: string) => !!v?.trim() || 'Required'
 const topicRule = (v?: string) => /^[A-Za-z0-9_-]{1,64}$/.test(v ?? '') || 'Letters, digits, - and _ only'
@@ -539,6 +583,7 @@ function eventLabel(event: string) {
       'orders.file_due': 'Orders that need their print file soon',
       'orders.reprint': 'Plan to reprint a failed print',
       'orders.new': 'New order: can it make its date?',
+      'farm.reminder': 'Reminder: a printer still waits',
       'farm.low_use': 'Printers idle while work waits',
       'farm.silent_failure': 'Stalled print, website link down or backup failed',
       'farm.morning': 'Morning summary',
@@ -564,7 +609,7 @@ function emptyForm(): Editing {
     type: 'ntfy',
     enabled: true,
     config: { serverUrl: 'https://ntfy.sh', topic: randomTopic() },
-    events: ['print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.new', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
+    events: ['print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.new', 'farm.reminder', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
     attachSnapshot: true
   }
 }
@@ -662,7 +707,7 @@ onMounted(async () => {
   } finally {
     profileLoaded.value = true
   }
-  if (profileStore.isAdmin) await load()
+  if (profileStore.isAdmin) await Promise.all([load(), loadRemind().catch(() => undefined)])
   else loading.value = false
 })
 </script>
