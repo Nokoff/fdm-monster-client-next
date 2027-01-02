@@ -234,6 +234,8 @@ export interface LivePrinter {
   order: FileOrderMatch | null
   /** Someone marked the bed clear since the last print ended; missing from older servers */
   bedClear?: boolean
+  /** Jobs in the farm's queue this printer can take, by its model and colour range; missing from older servers */
+  queuedJobs?: number
   /** On an offline printer that was in the middle of a print: what it was doing when last heard from */
   lastPrint?: LastPrint | null
   /** What needs someone on this printer, most serious first */

@@ -9,15 +9,25 @@ const printer = (printerId: number, state: string, hours: number | null) => ({
   printerId,
   name: `Printer ${printerId}`,
   enabled: true,
+  online: true,
+  temperatures: [],
   state,
   remainingSeconds: hours === null ? null : hours * 3600
-}) as LivePrinter
+}) as unknown as LivePrinter
 
-const checkTile = (printers: LivePrinter[]) =>
+const tile = (label: string, printers: LivePrinter[], withWork = new Set<number>()) =>
   shallowMount(LiveOverviewStrip, {
-    props: { printers, alertsByPrinter: new Map(), queueCount: null, hasWaitingWork: false, now: 0, activeFilter: 'all' },
+    props: { printers, alertsByPrinter: new Map(), queueCount: null, withWork, now: 0, activeFilter: 'all' },
     global: { plugins: [createVuetify()] }
-  }).findAll('.lv-stat').find((tile) => tile.text().includes('Check printers'))!
+  }).findAll('.lv-stat').find((tile) => tile.text().includes(label))!
+const checkTile = (printers: LivePrinter[]) => tile('Check printers', printers)
+
+it('asks to start a job only when an idle printer has one it can print', () => {
+  const printers = [printer(1, 'idle', null), printer(2, 'printing', 1)]
+  // Work waits, but only for the busy printer
+  expect(tile('Idle', printers, new Set([2])).attributes('title')).toBe('Idle: available for a job')
+  expect(tile('Idle', printers, new Set([1])).attributes('title')).toContain('Start the next job')
+})
 
 it('picks the time when 80% of the running prints are done, ignoring a long straggler', () => {
   const printers = [1, 2, 3, 4, 20].map((hours, i) => printer(i + 1, 'printing', hours))
@@ -35,7 +45,7 @@ it('keeps idle and offline filters visible and expands secondary statistics', as
   const wrapper = shallowMount(LiveOverviewStrip, {
     props: {
       printers: [{ ...printer(1, 'idle', null), online: true }, printer(2, 'offline', null)],
-      alertsByPrinter: new Map(), queueCount: 1, hasWaitingWork: false, now: 0, activeFilter: 'all'
+      alertsByPrinter: new Map(), queueCount: 1, withWork: new Set<number>(), now: 0, activeFilter: 'all'
     },
     global: { plugins: [createVuetify()] }
   })

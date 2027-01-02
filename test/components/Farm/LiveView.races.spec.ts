@@ -241,3 +241,20 @@ it("shows the server's farm alert since it started, and changes when it counts f
   expect(save).toHaveBeenCalledWith({ lowUseBelow: 0 })
   expect(vm().allAlerts).toEqual([])
 })
+
+it('leaves a printer alone when what waits does not suit it', async () => {
+  live.mockImplementation(async () => [
+    printer({ state: 'idle' }),
+    printer({ printerId: 2, name: 'Printer 2', state: 'idle' }),
+    printer({ printerId: 3, name: 'Printer 3', state: 'idle', queuedJobs: 1 })
+  ])
+  vi.spyOn(HeartfeltService, 'orders').mockResolvedValue(
+    orders().map((o) => ({ ...o, units: o.units.map((u) => ({ ...u, fileState: 'ready', fileStorageId: 'f' })) })) as HeartfeltOrder[]
+  )
+  // The server matched the multicolour unit to printer 2; printer 1 is kept for single colour
+  vi.spyOn(HeartfeltService, 'nextPrints').mockResolvedValue({ 2: [{ ref: 'ORD-0001-1', missing: [], slots: [] }] } as never)
+  wrapper = mountLive()
+  await flushPromises()
+  expect(vm().upNextEntries).toHaveLength(1)
+  expect(vm().printers.map((p: LivePrinter) => vm().cardProps(p).hasWork)).toEqual([false, true, true])
+})

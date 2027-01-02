@@ -14,37 +14,37 @@ describe('turnaroundPriority', () => {
   })
 
   it('says nothing for a printing printer', () => {
-    expect(turnaroundPriority('printing', true, next(false), 3)).toBeUndefined()
+    expect(turnaroundPriority('printing', true, next(false))).toBeUndefined()
   })
 
   it('names the next unit on a finished printer, in orange rather than red', () => {
-    expect(turnaroundPriority('complete', true, next(true), 4)).toEqual({
+    expect(turnaroundPriority('complete', true, next(true))).toEqual({
       tone: 'orange',
       action: 'Clear the bed · next: #0001 #2'
     })
   })
 
   it('asks for slicing first when the next unit needs it', () => {
-    expect(turnaroundPriority('idle', true, next(true), 4)).toEqual({ tone: 'amber', action: 'Slice and send #0001 #2' })
+    expect(turnaroundPriority('idle', true, next(true))).toEqual({ tone: 'amber', action: 'Slice and send #0001 #2' })
   })
 
   it('asks to start the next unit when it is ready', () => {
-    expect(turnaroundPriority('idle', true, next(false), 4)).toEqual({ tone: 'amber', action: 'Start #0001 #2' })
+    expect(turnaroundPriority('idle', true, next(false))).toEqual({ tone: 'amber', action: 'Start #0001 #2' })
   })
 
   it('has the bed cleared after a cancelled print too', () => {
-    expect(turnaroundPriority('cancelled', true, next(false), 4)?.action).toBe('Clear the bed · next: #0001 #2')
+    expect(turnaroundPriority('cancelled', true, next(false))?.action).toBe('Clear the bed · next: #0001 #2')
   })
 
-  it('counts the units waiting when the printer has no next unit', () => {
-    expect(turnaroundPriority('idle', true, null, 4)?.action).toBe('Start the next job · 4 waiting at Ready to Print')
-    expect(turnaroundPriority('complete', true, null, 0)?.action).toBe('Clear the bed · work is waiting')
+  it('says that work is waiting when the printer has no next unit but can take a queued job', () => {
+    expect(turnaroundPriority('idle', true)?.action).toBe('Start the next job · work is waiting')
+    expect(turnaroundPriority('complete', true)?.action).toBe('Clear the bed · work is waiting')
   })
 
   it('never says "queued", which reads as the farm queue', () => {
     for (const s of ['complete', 'idle'] as const) {
       for (const n of [null, next(true), next(false)]) {
-        expect(turnaroundPriority(s, true, n, 2)?.action).not.toMatch(/queued/)
+        expect(turnaroundPriority(s, true, n)?.action).not.toMatch(/queued/)
       }
     }
   })

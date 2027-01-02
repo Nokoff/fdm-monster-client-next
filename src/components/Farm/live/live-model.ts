@@ -49,18 +49,18 @@ export interface NextUnit {
 
 /**
  * What a finished or idle printer needs while work is waiting, and how loudly. Orange, not red, for a finished one:
- * red stays for faults. A cancelled print leaves something on the bed too, so it counts as finished here. With the printer's next unit known, the text says which one, and whether it needs slicing
- * first; otherwise it counts the units waiting at Ready to Print.
+ * red stays for faults. A cancelled print leaves something on the bed too, so it counts as finished here. With the
+ * printer's next unit known, the text says which one, and whether it needs slicing first. `hasWork` is about this
+ * printer: a multicolour unit that waits is no work for a printer kept for single-colour prints.
  */
 export function turnaroundPriority(
   status: DisplayStatus,
-  hasWaitingWork: boolean,
-  next: NextUnit | null = null,
-  waiting = 0
+  hasWork: boolean,
+  next: NextUnit | null = null
 ) {
-  if (!hasWaitingWork && !next) return undefined
+  if (!hasWork && !next) return undefined
   const unit = next ? `#${next.orderNumber} ${shortUnit(next.ref)}` : null
-  const backlog = waiting ? `${waiting} waiting at Ready to Print` : 'work is waiting'
+  const backlog = 'work is waiting'
   if (needsBedCleared(status)) {
     return { tone: 'orange', action: `Clear the bed · ${unit ? `next: ${unit}` : backlog}` } as const
   }

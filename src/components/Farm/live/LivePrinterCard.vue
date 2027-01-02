@@ -647,9 +647,8 @@ const openImage = useLiveImage()
 
 const props = defineProps<{
   printer: LivePrinter
-  hasWaitingWork: boolean
-  /** Units waiting at Ready to Print (Up next), for the turnaround text when this printer has no suggestion */
-  waitingCount?: number
+  /** Something waits that this printer can print: by its model and colour range, not just anything on the farm */
+  hasWork: boolean
   alerts: LiveAlert[]
   density: LiveDensity
   layout?: 'grid' | 'focus'
@@ -765,7 +764,7 @@ const initializing = computed(
 /** What this printer takes next: a unit sent to it from the slicer goes first, else its suggestion */
 const nextUnit = computed(() => sent.value[0] ?? props.suggestion ?? null)
 const turnaround = computed(() =>
-  turnaroundPriority(status.value, props.hasWaitingWork, nextUnit.value, props.waitingCount ?? 0)
+  turnaroundPriority(status.value, props.hasWork, nextUnit.value)
 )
 const style = computed(() => {
   const base = STATUS_STYLES[status.value]

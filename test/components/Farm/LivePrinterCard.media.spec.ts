@@ -27,7 +27,7 @@ function mount(extra: { cameraSrc?: string; cameraFailed?: boolean } = {}) {
   return shallowMount(LivePrinterCard, {
     props: {
       printer,
-      hasWaitingWork: false,
+      hasWork: false,
       alerts: [],
       density: 'standard',
       layout: 'grid',
@@ -97,7 +97,7 @@ describe('LivePrinterCard next-print overlay', () => {
     return shallowMount(LivePrinterCard, {
       props: {
         printer: { ...printer, state, printerState: null, fileName: null, bedClear: extra.bedClear, printerType: extra.printerType ?? 1 } as LivePrinter,
-        hasWaitingWork: false,
+        hasWork: false,
         alerts: [],
         density: 'standard',
         now: 0,
@@ -188,7 +188,7 @@ describe('LivePrinterCard printing label', () => {
     const wrapper = shallowMount(LivePrinterCard, {
       props: {
         printer: { ...printer, fileName, order } as unknown as LivePrinter,
-        hasWaitingWork: false,
+        hasWork: false,
         alerts: [],
         density: 'standard',
         now: 0,

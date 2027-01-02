@@ -471,8 +471,7 @@
       :printers="printers"
       :alerts-by-printer="alertsByPrinter"
       :queue-count="queueCount"
-      :has-waiting-work="hasWaitingWork"
-      :waiting-count="upNextEntries.length"
+      :with-work="withWork"
       :now="now"
       :active-filter="wall ? 'all' : prefs.filter"
       :classic="classic"
@@ -1526,8 +1525,17 @@ const upNextEntries = computed(() => {
   return readyQueueEntries.value.filter((e) => !sent.has(e.ref))
 })
 
-const hasWaitingWork = computed(
-  () => (queueCount.value ?? 0) > 0 || upNextEntries.value.some((entry) => entry.fileReady)
+/**
+ * The printers with something to print: a unit sent to them, a next print, or a queued job they can take. The server
+ * matches prints to printers by model and colour range, so a waiting multicolour unit asks nothing of a P1S.
+ */
+const withWork = computed(
+  () =>
+    new Set(
+      printers.value
+        .filter((p) => suggestionFor(p) || sentByPrinter.value.has(p.printerId) || (p.queuedJobs ?? 0) > 0)
+        .map((p) => p.printerId)
+    )
 )
 
 const sendTargets = computed(() =>
@@ -2106,8 +2114,7 @@ function cardProps(p: LivePrinter) {
   const s = suggestionFor(p)
   return {
     printer: p,
-    hasWaitingWork: hasWaitingWork.value,
-    waitingCount: upNextEntries.value.length,
+    hasWork: withWork.value.has(p.printerId),
     alerts: alertsByPrinter.value.get(p.printerId) ?? [],
     now: now.value,
     cameraSrc: cameraSrc(p),

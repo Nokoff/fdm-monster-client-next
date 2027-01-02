@@ -65,9 +65,8 @@ const props = defineProps<{
   printers: LivePrinter[]
   alertsByPrinter: Map<number, LiveAlert[]>
   queueCount: number | null
-  hasWaitingWork: boolean
-  /** Units waiting at Ready to Print (Up next) */
-  waitingCount?: number
+  /** The printers that something waits for, which they can print */
+  withWork: Set<number>
   now: number
   activeFilter: LiveFilter
   wall?: boolean
@@ -122,8 +121,10 @@ const stats = computed<Stat[]>(() => {
   ).length
   const utilisation = enabled.length ? Math.round((printing / enabled.length) * 100) : 0
   const disabled = props.printers.length - enabled.length
-  const finished = turnaroundPriority('complete', props.hasWaitingWork, null, props.waitingCount ?? 0)
-  const idle = turnaroundPriority('idle', props.hasWaitingWork, null, props.waitingCount ?? 0)
+  const workFor = (...s: string[]) =>
+    enabled.some((p, i) => s.includes(statuses[i]) && props.withWork.has(p.printerId))
+  const finished = turnaroundPriority('complete', workFor('complete', 'cancelled'))
+  const idle = turnaroundPriority('idle', workFor('idle'))
   const utilisationStat: Stat = {
     key: 'util',
     label: 'Utilisation',
