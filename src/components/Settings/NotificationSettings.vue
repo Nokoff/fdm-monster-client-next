@@ -516,7 +516,7 @@ const profileStore = useProfileStore()
 const snackbar = useSnackbar()
 
 const channels = ref<NotificationChannelDto[]>([])
-const events = ref<string[]>(['print.started', 'print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.file_check', 'orders.new', 'farm.reminder', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
+const events = ref<string[]>(['print.started', 'print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.file_check', 'orders.printed_twice', 'orders.new', 'farm.reminder', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
 const editorOpen = ref(false)
 const form = ref<Editing>(emptyForm())
 const formRef = ref()
@@ -583,6 +583,7 @@ function eventLabel(event: string) {
       'orders.file_due': 'Orders that need their print file soon',
       'orders.reprint': 'Plan to reprint a failed print',
       'orders.file_check': 'A print file does not look right',
+      'orders.printed_twice': 'A unit is being printed twice',
       'orders.new': 'New order: can it make its date?',
       'farm.reminder': 'Reminder: a printer still waits',
       'farm.low_use': 'Printers idle while work waits',
@@ -610,7 +611,7 @@ function emptyForm(): Editing {
     type: 'ntfy',
     enabled: true,
     config: { serverUrl: 'https://ntfy.sh', topic: randomTopic() },
-    events: ['print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.file_check', 'orders.new', 'farm.reminder', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
+    events: ['print.first_layers', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.file_check', 'orders.printed_twice', 'orders.new', 'farm.reminder', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
     attachSnapshot: true
   }
 }

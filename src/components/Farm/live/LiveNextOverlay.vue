@@ -71,6 +71,10 @@
         class="lv-todo-check"
       >Before printing: {{ c }}</div>
       <div
+        v-if="risk"
+        class="lv-todo-check"
+      >{{ risk }}</div>
+      <div
         v-if="night"
         class="lv-todo-night"
         :title="night.title"
@@ -161,6 +165,8 @@ defineProps<{
   /** The suggested unit, and its product's checks nobody has ticked yet */
   unitRef?: string
   checks?: string[]
+  /** Why this printer is a doubtful choice for it */
+  risk?: string | null
   badges: ReadinessBadge[]
   swatches: NextPrintSuggestion['missing']
   shipBy: { text: string; tone: StatusStyle['tone'] | null; title: string } | null

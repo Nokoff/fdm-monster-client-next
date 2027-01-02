@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import type { LiveAlert } from '@/backend/farm.service'
 import LiveAlertPanel from '@/components/Farm/live/LiveAlertPanel.vue'
 import LiveSnooze from '@/components/Farm/live/LiveSnooze.vue'
-import { readinessOf } from '@/components/Farm/live/live-model'
+import { needsSomeoneNow, readinessOf, riskText } from '@/components/Farm/live/live-model'
 
 // Made-up alerts only
 const alert = (id: string, over: Partial<LiveAlert> = {}): LiveAlert => ({
@@ -50,6 +50,16 @@ it('never puts a fault off without an end', () => {
   const times = (a: LiveAlert) =>
     (shallowMount(LiveSnooze, { props: { alert: a }, global: { plugins: [createVuetify()] } }).vm as any).times.length
   expect([times(alert('a')), times(alert('a', { severity: 'warning' }))]).toEqual([4, 5])
+})
+
+it('says when an express order has to go on a printer that keeps failing', () => {
+  expect(riskText({ printerRisk: 'its last 2 prints failed' } as never)).toMatch(/its last 2 prints failed\. No other/)
+  expect(riskText({} as never)).toBeNull()
+})
+
+it('puts a unit that prints twice among what someone has to act on now', () => {
+  expect(needsSomeoneNow(alert('order:x:twice:ORD-0001-1', { severity: 'warning' }))).toBe(true)
+  expect(needsSomeoneNow(alert('1:kept-off-express', { severity: 'info' }))).toBe(false)
 })
 
 it('asks to check a file instead of calling it ready', () => {

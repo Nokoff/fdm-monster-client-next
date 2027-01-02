@@ -198,7 +198,7 @@ const WEBSITE_LINK_IDS = ['farm:orders-stale', 'farm:status-stuck', 'farm:files-
 
 /**
  * The alerts someone has to act on now: red ones, orders that will be late or need their file today, failed prints to
- * print again, a website link that stopped, and a paused
+ * print again, units that print twice, a website link that stopped, and a paused
  * or stalled printer, which stands still until it is seen to
  */
 export function needsSomeoneNow(a: LiveAlert): boolean {
@@ -208,6 +208,7 @@ export function needsSomeoneNow(a: LiveAlert): boolean {
     WEBSITE_LINK_IDS.includes(a.id) ||
     a.id.includes(':file-due:') ||
     a.id.includes(':reprint:') ||
+    a.id.includes(':twice:') ||
     /^\d+:(paused$|stalled$|pause-printer:)/.test(a.id)
   )
 }
@@ -304,6 +305,11 @@ export function shortageTexts(s: NextPrintSuggestion | null | undefined): string
   return (s?.shortages ?? []).map(
     (x) => `${x.paletteName ?? x.label} spool may run out: needs ${x.neededGrams} g, about ${x.leftGrams} g left`
   )
+}
+
+/** Why to keep an eye on an express order here: the printer keeps failing, but no other can take it soon */
+export function riskText(s: NextPrintSuggestion | null | undefined): string | null {
+  return s?.printerRisk ? `Express on a doubtful printer: ${s.printerRisk}. No other can take it within a day` : null
 }
 
 export function cleanFileName(name: string) {

@@ -210,6 +210,8 @@ export interface NextPrintSuggestion {
   coloursChecked?: boolean
   /** Loaded spools that may run out during the print, where the printer says what is left on them */
   shortages?: { label: string; color: string; paletteName: string | null; neededGrams: number; leftGrams: number }[]
+  /** An express order on a printer that keeps failing, as no other can take it soon; missing from older servers */
+  printerRisk?: string | null
   /** When it would run, started as soon as the printer is free and someone is there; null when not known (ISO) */
   expectedStart?: string | null
   expectedEnd?: string | null

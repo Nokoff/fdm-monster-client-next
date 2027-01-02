@@ -155,7 +155,7 @@ import LiveChecklist from './LiveChecklist.vue'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveSwapPlan from './LiveSwapPlan.vue'
 import type { LiveFilamentSlot } from '@/backend/farm.service'
-import { hasSwapPlan, nightText, readinessOf, shipByText, shortageTexts, shortUnit } from './live-model'
+import { hasSwapPlan, nightText, readinessOf, riskText, shipByText, shortageTexts, shortUnit } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
 
 const openImage = useLiveImage()
@@ -199,7 +199,8 @@ const shipBy = computed(() => shipByText(props.suggestion?.shipBy, props.now))
 const notes = computed(() => [
   ...(props.suggestion?.checks ?? []).map((c) => `Before printing: ${c}`),
   ...(props.suggestion?.fileProblems ?? []),
-  ...shortageTexts(props.suggestion)
+  ...shortageTexts(props.suggestion),
+  ...[riskText(props.suggestion)].filter((t) => t !== null)
 ])
 
 const night = computed(() => nightText(props.suggestion, props.now))

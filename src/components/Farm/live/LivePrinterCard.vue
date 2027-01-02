@@ -616,6 +616,7 @@ import {
   cleanFileName,
   lastPrintText,
   nightText,
+  riskText,
   clockTime,
   eta,
   displayStatus,
@@ -881,6 +882,7 @@ const todo = computed(() => {
     image: sentUnit ? sentImages.value[sentUnit.ref] || undefined : props.suggestionImage,
     unitRef: s?.ref,
     checks: s?.checks ?? [],
+    risk: riskText(s),
     badges: s ? readinessOf(s, planShown).filter((b) => b.key !== 'ready') : [],
     // The swap plan names each colour to load
     swatches: planShown ? [] : s?.missing ?? [],
