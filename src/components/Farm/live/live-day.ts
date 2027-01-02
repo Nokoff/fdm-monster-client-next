@@ -1,5 +1,5 @@
 /** The Today menu's words. Pure functions, so they can be tested without the page. */
-import type { DayPlan } from '@/backend/farm.service'
+import type { DayPlan, FilamentNeed } from '@/backend/farm.service'
 import { basicColourName } from './live-model'
 
 type Print = DayPlan['printers'][number]['prints'][number]
@@ -35,3 +35,16 @@ export function printNotes(p: Print): string[] {
   if (!p.coloursKnown) notes.push('Colours not known yet')
   return notes
 }
+
+const weight = (grams: number) => (grams >= 1000 ? `${(grams / 1000).toFixed(1)} kg` : `${grams} g`)
+const units = (n: number) => `${n} unit${n === 1 ? '' : 's'}`
+
+/** "1.2 kg, 400 g on loaded spools" */
+export function neededText(f: FilamentNeed['filaments'][number]) {
+  const extra = f.unitsWithoutGrams ? `${f.grams ? ' + ' : ''}${units(f.unitsWithoutGrams)} not sliced` : ''
+  const loaded = f.loadedGrams === null ? '' : `, ${weight(f.loadedGrams)} on loaded spools`
+  return `${f.grams ? weight(f.grams) : ''}${extra}${loaded}`
+}
+
+export const needNote = (need: FilamentNeed) =>
+  `Compare it with what is on your shelf.${need.unitsUnknown ? ` ${units(need.unitsUnknown)} not counted: colours not known yet.` : ''}`

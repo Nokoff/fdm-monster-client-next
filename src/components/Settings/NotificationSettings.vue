@@ -319,6 +319,17 @@
                   </v-row>
                 </template>
 
+                <v-text-field
+                  v-if="form.type !== 'whatsapp'"
+                  v-model="form.config.appUrl"
+                  label="This app's address on your phone (optional)"
+                  :placeholder="pageOrigin"
+                  hint="Adds a button to each message that opens the printer in this app, to resume it or mark its bed clear"
+                  variant="outlined"
+                  density="comfortable"
+                  :rules="[urlRule]"
+                />
+
                 <div class="text-subtitle-2 mt-2 mb-1">{{ form.type === 'whatsapp' ? 'Call when' : 'Send when' }}</div>
                 <v-chip-group
                   v-model="form.events"
@@ -485,7 +496,7 @@ const profileStore = useProfileStore()
 const snackbar = useSnackbar()
 
 const channels = ref<NotificationChannelDto[]>([])
-const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
+const events = ref<string[]>(['print.started', 'print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.new', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'])
 const editorOpen = ref(false)
 const form = ref<Editing>(emptyForm())
 const formRef = ref()
@@ -505,6 +516,9 @@ const typeOptions = [
 const required = (v?: string) => !!v?.trim() || 'Required'
 const topicRule = (v?: string) => /^[A-Za-z0-9_-]{1,64}$/.test(v ?? '') || 'Letters, digits, - and _ only'
 
+const urlRule = (v?: string) => !v?.trim() || /^https?:\/\/[^\s/]+/i.test(v.trim()) || 'Start with http:// or https://'
+const pageOrigin = window.location.origin
+
 const digitsRule = (v?: string) => /^\d+$/.test(v?.trim() ?? '') || 'Digits only: the id, not the phone number'
 const phoneRule = (v?: string) =>
   /^[1-9]\d{7,14}$/.test((v ?? '').replace(/[\s()+-]/g, '')) || 'Start with the country code, e.g. +27'
@@ -523,6 +537,7 @@ function eventLabel(event: string) {
       'orders.at_risk': 'Orders that will miss their ship-by date',
       'orders.file_due': 'Orders that need their print file soon',
       'orders.reprint': 'Plan to reprint a failed print',
+      'orders.new': 'New order: can it make its date?',
       'farm.low_use': 'Printers idle while work waits',
       'farm.silent_failure': 'Stalled print, website link down or backup failed',
       'farm.morning': 'Morning summary',
@@ -548,7 +563,7 @@ function emptyForm(): Editing {
     type: 'ntfy',
     enabled: true,
     config: { serverUrl: 'https://ntfy.sh', topic: randomTopic() },
-    events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
+    events: ['print.completed', 'print.failed', 'print.cancelled', 'print.paused', 'printer.offline', 'orders.at_risk', 'orders.file_due', 'orders.reprint', 'orders.new', 'farm.low_use', 'farm.silent_failure', 'farm.morning', 'farm.evening', 'farm.weekly', 'farm.round'],
     attachSnapshot: true
   }
 }

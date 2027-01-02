@@ -52,6 +52,7 @@
       />
       <LivePatterns
         v-if="!wall && !guestAccess.isGuest"
+        :printers="printers"
         :attach="isFullscreen ? rootRef ?? undefined : undefined"
       />
       <LiveSoundMenu

@@ -1,8 +1,8 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
-import { FarmService, type DayPlan } from '@/backend/farm.service'
+import { FarmService, type DayPlan, type FilamentNeed } from '@/backend/farm.service'
 import LiveDay from '@/components/Farm/live/LiveDay.vue'
-import { printNotes, spoolsToFetch, swapCount } from '@/components/Farm/live/live-day'
+import { neededText, needNote, printNotes, spoolsToFetch, swapCount } from '@/components/Farm/live/live-day'
 
 // Made-up printers, orders and spools only
 type Print = DayPlan['printers'][number]['prints'][number]
@@ -28,6 +28,11 @@ const plan: DayPlan = {
   ]
 }
 
+const need: FilamentNeed = {
+  filaments: [{ ...black, type: 'PLA', grams: 1210, units: 3, unitsWithoutGrams: 1, loadedGrams: 400 }],
+  unitsUnknown: 2
+}
+
 afterEach(() => vi.restoreAllMocks())
 
 it('counts the swaps and the spools to get ready', () => {
@@ -41,6 +46,13 @@ it('counts the swaps and the spools to get ready', () => {
   ])
 })
 
+it('says how much filament the open orders need', () => {
+  const [f] = need.filaments
+  expect(neededText({ ...f, unitsWithoutGrams: 0, loadedGrams: null })).toBe('1.2 kg')
+  expect(neededText({ ...f, grams: 0, unitsWithoutGrams: 2, loadedGrams: null })).toBe('2 units not sliced')
+  expect(needNote(need)).toBe('Compare it with what is on your shelf. 2 units not counted: colours not known yet.')
+})
+
 it('lists each printer with its swaps, and is hidden without a plan', async () => {
   const menu = { template: '<div class="menu"><slot name="activator" :props="{}" /><slot /></div>' }
   const plain = { template: '<div><slot /></div>' }
@@ -50,8 +62,9 @@ it('lists each printer with its swaps, and is hidden without a plan', async () =
     return wrapper
   }
   const get = vi.spyOn(FarmService, 'getLiveDay').mockResolvedValue(plan)
+  const filament = vi.spyOn(FarmService, 'getLiveFilament').mockResolvedValue(need)
   const wrapper = await mount()
-  expect(wrapper.text()).toContain('Swaps (2)')
+  expect(wrapper.text()).toContain('Spools (2)')
   expect(wrapper.findAll('li').map((li) => li.text().replace(/\s+/g, ' '))).toEqual([
     expect.stringContaining('ORD-0001-1'),
     expect.stringMatching(/ORD-0002-1.*T0:.*Black →.*Red/),
@@ -59,7 +72,11 @@ it('lists each printer with its swaps, and is hidden without a plan', async () =
   ])
   wrapper.unmount()
 
+  expect(wrapper.find('.ld-need').text()).toMatch(/Black PLA\s*1\.2 kg \+ 1 unit not sliced, 400 g on loaded spools/)
+
   get.mockResolvedValue({ ...plan, printers: [] })
+  expect((await mount()).text()).toContain('Filament for all open orders')
+  filament.mockRejectedValue(new Error())
   expect((await mount()).find('.menu').exists()).toBe(false)
   get.mockRejectedValue(new Error())
   expect((await mount()).find('.menu').exists()).toBe(false)

@@ -233,6 +233,38 @@ export interface FarmPattern {
   lastAt: string
   minutesLost: number
   trend: 'worse' | 'better' | 'same' | null
+  /** The last repair for it, when it has come back since */
+  repair?: { doneAt: string; times: number }
+}
+
+/** What was repaired, and whether the problem it was for stayed away */
+export interface FarmRepair {
+  id: number
+  patternId: string | null
+  problem: string | null
+  printerId: number | null
+  printerName: string | null
+  fix: string
+  doneAt: string
+  outcome: 'quiet' | 'solved' | 'less' | 'back' | null
+  outcomeText: string | null
+}
+
+/** The filament the open orders still need, most needed first */
+export interface FilamentNeed {
+  filaments: {
+    color: string
+    type: string | null
+    paletteName: string | null
+    grams: number
+    units: number
+    /** Units that use it, but whose file does not say how much */
+    unitsWithoutGrams: number
+    /** Left on loaded spools whose printer says so */
+    loadedGrams: number | null
+  }[]
+  /** Units whose colours are not known yet */
+  unitsUnknown: number
 }
 
 /** A week as the server counted it; `time` is null when the printers' hours were not counted yet */
@@ -430,6 +462,25 @@ export class FarmService extends BaseService {
   /** Staff only */
   static async getLiveDay() {
     return await this.get<DayPlan>('/api/v2/farm/live/day')
+  }
+
+  /** Staff only */
+  static async getLiveFilament() {
+    return await this.get<FilamentNeed>('/api/v2/farm/live/filament')
+  }
+
+  /** Newest first. Staff only. */
+  static async listRepairs() {
+    return await this.get<{ repairs: FarmRepair[] }>('/api/v2/farm/repairs')
+  }
+
+  /** For a problem that keeps happening, or other work on a printer */
+  static async addRepair(repair: { fix: string } & ({ patternId: string } | { printerId: number })) {
+    return await this.post('/api/v2/farm/repairs', repair)
+  }
+
+  static async deleteRepair(id: number) {
+    return await this.delete(`/api/v2/farm/repairs/${id}`)
   }
 
   static async listLive(timeoutMs?: number) {

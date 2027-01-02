@@ -34,6 +34,7 @@ import CostingSettings from '@/components/Settings/CostingSettings.vue'
 import FarmView from '@/components/Farm/FarmView.vue'
 import OrdersView from '@/components/Farm/OrdersView.vue'
 import LiveView from '@/components/Farm/LiveView.vue'
+import PrinterActionView from '@/components/Farm/PrinterActionView.vue'
 import StreamView from '@/components/Farm/StreamView.vue'
 import WebOrdersView from '@/components/Farm/WebOrdersView.vue'
 import DebugSocketSettings from "@/components/Settings/DebugSocketSettings.vue";
@@ -207,6 +208,13 @@ const router = createRouter({
       // Shows by itself that its data is out of date, so it stays up while the server is away
       meta: { ...NeedsAuth, handlesDisconnect: true },
       component: LiveView
+    },
+    {
+      // One printer on a phone: where the button in a notification goes
+      path: '/live/printer/:id(\\d+)',
+      name: RouteNames.PrinterAction,
+      meta: NeedsAuth,
+      component: PrinterActionView
     },
     {
       // For viewers at home: captured by OBS and streamed to YouTube. No menu or top bar.

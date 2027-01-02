@@ -85,6 +85,7 @@ declare module 'vue' {
     OctoFarmImportDialog: typeof import('./components/Generic/Dialogs/OctoFarmImportDialog.vue')['default']
     OrdersView: typeof import('./components/Farm/OrdersView.vue')['default']
     PermissionDenied: typeof import('./components/Login/PermissionDenied.vue')['default']
+    PrinterActionView: typeof import('./components/Farm/PrinterActionView.vue')['default']
     PrinterChecksPanel: typeof import('./components/Generic/Dialogs/PrinterChecksPanel.vue')['default']
     PrinterConnectionAction: typeof import('./components/Generic/Actions/PrinterConnectionAction.vue')['default']
     PrinterControlDialog: typeof import('./components/Generic/Dialogs/PrinterControlDialog.vue')['default']

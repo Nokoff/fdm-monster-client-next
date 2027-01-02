@@ -1,6 +1,6 @@
 <template>
   <v-menu
-    v-if="plan?.printers.length"
+    v-if="plan?.printers.length || need?.filaments.length"
     :close-on-content-click="false"
     :attach="attach"
   >
@@ -10,10 +10,11 @@
         size="small"
         variant="tonal"
         prepend-icon="swap_horiz"
-        title="What each printer prints next, and the spools to change"
-      >{{ swaps ? `Swaps (${swaps})` : 'Swaps' }}</v-btn>
+        title="The spools to change today, and the filament the open orders need"
+      >{{ swaps ? `Spools (${swaps})` : 'Spools' }}</v-btn>
     </template>
     <v-card class="ld-card">
+      <template v-if="plan?.printers.length">
       <div class="ld-foot">Prints expected to start before {{ until }}, in the order that needs few spool changes.</div>
       <div
         v-if="spools.length"
@@ -70,14 +71,35 @@
           </li>
         </ol>
       </section>
+      </template>
+      <section v-if="need?.filaments.length">
+        <h3>Filament for all open orders</h3>
+        <table class="ld-need">
+          <tbody>
+            <tr
+              v-for="f in need.filaments"
+              :key="`${f.color}|${f.type}`"
+            >
+              <td>
+                <span class="ld-chip"><span
+                  class="ld-swatch"
+                  :style="{ background: f.color }"
+                />{{ colourName(f) }} {{ f.type }}</span>
+              </td>
+              <td class="ld-grams">{{ neededText(f) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ld-foot">{{ needNote(need) }}</div>
+      </section>
     </v-card>
   </v-menu>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { FarmService, type DayPlan } from '@/backend/farm.service'
-import { colourName, printNotes, spoolsToFetch, swapCount } from './live-day'
+import { FarmService, type DayPlan, type FilamentNeed } from '@/backend/farm.service'
+import { colourName, neededText, needNote, printNotes, spoolsToFetch, swapCount } from './live-day'
 import { clockTime } from './live-model'
 
 defineProps<{ attach?: HTMLElement }>()
@@ -85,6 +107,7 @@ defineProps<{ attach?: HTMLElement }>()
 const REFRESH_MS = 60_000
 
 const plan = ref<DayPlan>()
+const need = ref<FilamentNeed>()
 let timer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
@@ -94,11 +117,11 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 async function load() {
-  try {
-    plan.value = await FarmService.getLiveDay()
-  } catch {
-    // Keep what is there: the page itself says when the server is away
-  }
+  // One that fails keeps what is there: the page itself says when the server is away
+  await Promise.all([
+    FarmService.getLiveDay().then((p) => (plan.value = p), () => undefined),
+    FarmService.getLiveFilament().then((n) => (need.value = n), () => undefined)
+  ])
 }
 
 const swaps = computed(() => (plan.value ? swapCount(plan.value) : 0))
@@ -172,6 +195,14 @@ div.ld-chip {
   height: 12px;
   border-radius: 3px;
   border: 1px solid rgba(127, 127, 127, 0.6);
+}
+
+.ld-need {
+  width: 100%;
+}
+
+.ld-grams {
+  text-align: right;
 }
 
 .ld-foot {
