@@ -46,6 +46,11 @@
         v-if="!wall && !guestAccess.isGuest"
         :attach="isFullscreen ? rootRef ?? undefined : undefined"
       />
+      <LiveAssembly
+        v-if="!wall && !guestAccess.isGuest"
+        :printers="printers"
+        :attach="isFullscreen ? rootRef ?? undefined : undefined"
+      />
       <LiveWeek
         v-if="!wall && !guestAccess.isGuest"
         :printers="printers"
@@ -857,6 +862,7 @@ import LiveReadyQueue from './live/LiveReadyQueue.vue'
 import LiveNotReadyQueue from './live/LiveNotReadyQueue.vue'
 import LiveAsk from './live/LiveAsk.vue'
 import LivePatterns from './live/LivePatterns.vue'
+import LiveAssembly from './live/LiveAssembly.vue'
 import LiveDay from './live/LiveDay.vue'
 import LiveRound from './live/LiveRound.vue'
 import LiveWeek from './live/LiveWeek.vue'

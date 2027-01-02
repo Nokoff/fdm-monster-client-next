@@ -66,6 +66,11 @@
         >Ship {{ shipBy.text }}</span>
       </div>
       <div
+        v-for="c in checks"
+        :key="c"
+        class="lv-todo-check"
+      >Before printing: {{ c }}</div>
+      <div
         v-if="night"
         class="lv-todo-night"
         :title="night.title"
@@ -86,6 +91,11 @@
         title="The plate is empty: stop asking and let the next print start"
         @click="emit('bed-cleared')"
       >Bed cleared</v-btn>
+      <LiveChecklist
+        v-if="canDownload && unitRef"
+        :unit-ref="unitRef"
+        size="x-small"
+      />
       <v-btn
         v-if="operationsUrl"
         :href="operationsUrl"
@@ -135,6 +145,7 @@ import { reactive } from 'vue'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
 import type { ReadinessBadge, StatusStyle } from './live-model'
 import { isEmptyImage, useLiveImage } from './live-image'
+import LiveChecklist from './LiveChecklist.vue'
 import LiveSwapPlan from './LiveSwapPlan.vue'
 import type { LiveFilamentSlot } from '@/backend/farm.service'
 
@@ -147,6 +158,9 @@ defineProps<{
   detail?: string
   fullTitle?: string
   image?: string
+  /** The suggested unit, and its product's checks nobody has ticked yet */
+  unitRef?: string
+  checks?: string[]
   badges: ReadinessBadge[]
   swatches: NextPrintSuggestion['missing']
   shipBy: { text: string; tone: StatusStyle['tone'] | null; title: string } | null
@@ -187,6 +201,13 @@ function checkImage(ev: Event) {
 .lv-todo > :deep(.lv-swap) {
   flex-basis: 100%;
   min-width: 0;
+}
+
+.lv-todo-check {
+  margin-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .lv-todo {

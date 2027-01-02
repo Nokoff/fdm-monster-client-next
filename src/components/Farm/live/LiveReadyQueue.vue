@@ -190,6 +190,13 @@
               tone="amber"
               icon="find_in_page"
             />
+            <LiveStatusBadge
+              v-if="e.checks.length"
+              :label="`Before printing: ${e.checks.join('. ')}`"
+              :title="e.checks.join('. ')"
+              tone="amber"
+              icon="checklist"
+            />
             <span
               v-if="e.goesTo && !assignedTo[e.ref]"
               class="lv-rq-meta is-route"
@@ -218,6 +225,7 @@
             title="Open this unit on the website (needs a website sign-in)"
             :aria-label="`Open ${e.ref} on the website`"
           />
+          <LiveChecklist :unit-ref="e.ref" />
           <v-menu
             location="bottom end"
             :close-on-content-click="false"
@@ -326,6 +334,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { HeartfeltService, type PrinterSuggestion } from '@/backend/heartfelt.service'
+import LiveChecklist from './LiveChecklist.vue'
 import LiveStartBy from './LiveStartBy.vue'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import {

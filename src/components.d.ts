@@ -55,6 +55,8 @@ declare module 'vue' {
     LiveAhead: typeof import('./components/Farm/live/LiveAhead.vue')['default']
     LiveAlertPanel: typeof import('./components/Farm/live/LiveAlertPanel.vue')['default']
     LiveAsk: typeof import('./components/Farm/live/LiveAsk.vue')['default']
+    LiveAssembly: typeof import('./components/Farm/live/LiveAssembly.vue')['default']
+    LiveChecklist: typeof import('./components/Farm/live/LiveChecklist.vue')['default']
     LiveDay: typeof import('./components/Farm/live/LiveDay.vue')['default']
     LiveFilamentSlots: typeof import('./components/Farm/live/LiveFilamentSlots.vue')['default']
     LiveNextOverlay: typeof import('./components/Farm/live/LiveNextOverlay.vue')['default']

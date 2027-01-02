@@ -120,6 +120,11 @@
           title="Open this unit on the website (needs a website sign-in)"
           :aria-label="`Open ${suggestion.ref} on the website`"
         />
+        <LiveChecklist
+          v-if="canDownload !== false"
+          :unit-ref="suggestion.ref"
+          size="x-small"
+        />
         <v-btn
           v-if="canDownload !== false"
           size="x-small"
@@ -146,6 +151,7 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
 import type { NextPrintSuggestion } from '@/backend/heartfelt.service'
+import LiveChecklist from './LiveChecklist.vue'
 import LiveStatusBadge from './LiveStatusBadge.vue'
 import LiveSwapPlan from './LiveSwapPlan.vue'
 import type { LiveFilamentSlot } from '@/backend/farm.service'
@@ -190,7 +196,11 @@ const fullTitle = computed(() => {
 
 const shipBy = computed(() => shipByText(props.suggestion?.shipBy, props.now))
 
-const notes = computed(() => [...(props.suggestion?.fileProblems ?? []), ...shortageTexts(props.suggestion)])
+const notes = computed(() => [
+  ...(props.suggestion?.checks ?? []).map((c) => `Before printing: ${c}`),
+  ...(props.suggestion?.fileProblems ?? []),
+  ...shortageTexts(props.suggestion)
+])
 
 const night = computed(() => nightText(props.suggestion, props.now))
 

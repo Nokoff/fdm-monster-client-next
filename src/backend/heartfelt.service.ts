@@ -96,6 +96,8 @@ export interface HeartfeltUnit {
   /** How many times the slicer's time prints on its printer model take; 1 when not known yet */
   printTimeFactor?: number | null
   warnings: HeartfeltUnitWarning[]
+  /** The product's checks still to tick before it prints; missing from older servers */
+  openChecks?: string[]
   /** Which printer models take its colour count (each printer's colour range on the Farm page) */
   route?: HeartfeltUnitRoute
 }
@@ -193,6 +195,8 @@ export interface NextPrintSuggestion {
   needsSlicing: boolean
   /** What does not look right about its file; missing from older servers */
   fileProblems?: string[]
+  /** The product's checks nobody has ticked yet; missing from older servers */
+  checks?: string[]
   matchedColours: number
   neededColours: number
   /** How many colours the print uses (the file's, or the website's count); 0 when unknown */
@@ -264,6 +268,44 @@ export interface FileOrderMatch {
   }[]
 }
 
+/** What to check before a unit is printed */
+export interface UnitChecklist {
+  ref: string
+  product: string | null
+  /** The product's own checks; null when the website names no product */
+  checks: string[] | null
+  done: string[]
+  doneBy: string | null
+  doneAt: string | null
+  /** The website's pre-print checklist; null while it does not send one */
+  website: { enabled: boolean; checks: { text: string; help: string | null }[] } | null
+}
+
+export interface AssemblyOrder {
+  orderNumber: string
+  customerName: string
+  shipBy: string | null
+  express: boolean
+  since: string | null
+  units: { ref: string; name: string | null; stage: string; operationsUrl: string | null }[]
+}
+
+/** Orders with everything printed, and the bases still to print */
+export interface Assembly {
+  ready: AssemblyOrder[]
+  bases: {
+    ref: string
+    orderNumber: string
+    customerName: string
+    shipBy: string | null
+    express: boolean
+    engraving: string | null
+    state: 'to_print' | 'printing' | 'failed'
+    printerId: number | null
+    fileName: string
+  }[]
+}
+
 const base = '/api/v2/integrations/heartfelt'
 
 /** An order the server expects to miss its ship-by date */
@@ -315,6 +357,29 @@ export class HeartfeltService extends BaseService {
 
   static async setPrintStatus(ref: string, printStatus: 'printed' | 'failed' | null) {
     return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/print-status`, { printStatus })
+  }
+
+  static async assembly() {
+    return await this.get<Assembly>(`${base}/assembly`)
+  }
+
+  /** The unit's base; the website is not told */
+  static async setBaseStatus(ref: string, printStatus: 'printed' | 'failed' | null) {
+    return await this.post<HeartfeltUnit>(`${base}/units/${encodeURIComponent(ref)}/base-status`, { printStatus })
+  }
+
+  static async checklist(ref: string) {
+    return await this.get<UnitChecklist>(`${base}/units/${encodeURIComponent(ref)}/checklist`)
+  }
+
+  /** The whole list of ticked checks each time */
+  static async setChecksDone(ref: string, checks: string[]) {
+    return await this.post<UnitChecklist>(`${base}/units/${encodeURIComponent(ref)}/checklist`, { checks })
+  }
+
+  /** Changes the checks for every unit of this unit's product */
+  static async setProductChecks(ref: string, checks: string[]) {
+    return await this.post<UnitChecklist>(`${base}/units/${encodeURIComponent(ref)}/product-checks`, { checks })
   }
 
   /** Records the printer the unit was sent to from the slicer (null clears it); the farm sends nothing itself */

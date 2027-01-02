@@ -864,6 +864,8 @@ const todo = computed(() => {
     detail: [`#${unit.orderNumber} ${shortUnit(unit.ref)}`, name === product ? '' : product].filter(Boolean).join(' · '),
     fullTitle: [unit.customerName, unit.ref, unit.itemName].filter(Boolean).join(' · '),
     image: sentUnit ? sentImages.value[sentUnit.ref] || undefined : props.suggestionImage,
+    unitRef: s?.ref,
+    checks: s?.checks ?? [],
     badges: s ? readinessOf(s, planShown).filter((b) => b.key !== 'ready') : [],
     // The swap plan names each colour to load
     swatches: planShown ? [] : s?.missing ?? [],
