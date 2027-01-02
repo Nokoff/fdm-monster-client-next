@@ -80,7 +80,7 @@ it('marks the bed clear, which can be undone', async () => {
 })
 
 it('offers nothing for an old message, and says so when the printer or the farm is gone', async () => {
-  live.mockResolvedValue([printer({ state: 'printing' })])
+  live.mockResolvedValue([printer({ state: 'idle' })])
   const { wrapper, button } = await mountPage()
   expect(wrapper.text()).toContain('Nothing to do here right now')
   expect(button('Resume')).toBeUndefined()
@@ -90,5 +90,29 @@ it('offers nothing for an old message, and says so when the printer or the farm 
   live.mockRejectedValue(new Error())
   await vi.advanceTimersByTimeAsync(5000)
   expect(wrapper.text()).toContain('cannot be reached')
+  wrapper.unmount()
+})
+
+it('stops a print after asking, but not the one that came after it', async () => {
+  live.mockResolvedValue([printer({ state: 'printing', fileName: 'a.gcode', layer: 3, totalLayers: 80 })])
+  const stop = vi.spyOn(PrintersService, 'stopPrintJob').mockResolvedValue(undefined as never)
+  const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+  const { wrapper, button } = await mountPage()
+  expect(wrapper.text()).toContain('42%, layer 3 of 80')
+  await button('Stop the print')!.trigger('click')
+  await flushPromises()
+  expect(stop).not.toHaveBeenCalled()
+
+  live.mockResolvedValueOnce([printer({ state: 'printing', fileName: 'b.gcode' })])
+  await button('Stop the print')!.trigger('click')
+  await flushPromises()
+  expect(stop).not.toHaveBeenCalled()
+  expect(wrapper.find('[role=alert]').text()).toContain('already ended')
+
+  await button('Stop the print')!.trigger('click')
+  await flushPromises()
+  expect(ask).toHaveBeenCalledTimes(3)
+  expect(stop).toHaveBeenCalledExactlyOnceWith(3)
+  expect(wrapper.text()).toContain('Told the printer to stop')
   wrapper.unmount()
 })

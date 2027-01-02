@@ -55,7 +55,7 @@
             @click="setBed(true)"
           >Bed is clear</v-btn>
         </template>
-        <p v-else-if="!cleared">Nothing to do here right now.</p>
+        <p v-else-if="!cleared && printer.state !== 'printing'">Nothing to do here right now.</p>
         <v-btn
           v-if="cleared && !bedToClear"
           block
@@ -63,6 +63,16 @@
           :loading="busy"
           @click="setBed(false)"
         >Undo: the bed is not clear</v-btn>
+        <v-btn
+          v-if="printer.online && (printer.state === 'printing' || printer.state === 'paused')"
+          block
+          size="x-large"
+          color="error"
+          variant="outlined"
+          prepend-icon="stop"
+          :loading="busy"
+          @click="stop"
+        >Stop the print</v-btn>
       </template>
       <p
         v-if="done"
@@ -123,7 +133,8 @@ const progress = computed(() => {
   const p = printer.value!
   if (!p.online || p.progress === null || (p.state !== 'printing' && p.state !== 'paused')) return ''
   const end = p.state === 'printing' && p.remainingSeconds ? `, done about ${clockTime(Date.now() + p.remainingSeconds * 1000)}` : ''
-  return `${Math.round(p.progress)}%${end}`
+  const layer = p.layer ? `, layer ${p.layer}${p.totalLayers ? ` of ${p.totalLayers}` : ''}` : ''
+  return `${Math.round(p.progress)}%${layer}${end}`
 })
 const picture = computed(() => {
   const camera = printer.value?.camera
@@ -179,6 +190,19 @@ async function act(what: () => Promise<unknown>, said: string) {
 }
 
 const resume = () => act(() => PrintersService.resumePrintJob(printerId.value), 'Told the printer to resume. This can take a minute.')
+
+async function stop() {
+  const asked = printer.value!
+  if (!confirm(`Stop the print on ${asked.name}? It cannot be resumed.`)) return
+  await act(async () => {
+    // The question may have been open for a while: a late yes must not hit the next print
+    const now = (await FarmService.listLive()).find((p) => p.printerId === asked.printerId)
+    if (now?.fileName !== asked.fileName || (now.state !== 'printing' && now.state !== 'paused')) {
+      throw { response: { data: { error: 'that print has already ended' } } }
+    }
+    await PrintersService.stopPrintJob(asked.printerId)
+  }, 'Told the printer to stop. This can take a minute.')
+}
 
 async function setBed(clear: boolean) {
   await act(() => FarmService.setBedClear(printerId.value, clear), clear ? 'The bed is marked clear.' : 'The bed is marked not clear.')
