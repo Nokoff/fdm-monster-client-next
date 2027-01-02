@@ -183,6 +183,13 @@
               tone="red"
               icon="report"
             />
+            <LiveStatusBadge
+              v-if="e.fileProblems.length"
+              :label="`Check the file: ${e.fileProblems.join('. ')}`"
+              :title="e.fileProblems.join('. ')"
+              tone="amber"
+              icon="find_in_page"
+            />
             <span
               v-if="e.goesTo && !assignedTo[e.ref]"
               class="lv-rq-meta is-route"

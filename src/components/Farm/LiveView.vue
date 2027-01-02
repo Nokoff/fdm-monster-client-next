@@ -481,8 +481,12 @@
       :first-seen="firstSeen"
       :classic="classic"
       :wall="wall"
+      :can-snooze="!readonly"
+      :snoozing="snoozing"
       @ack="ack"
       @unack="unack"
+      @snooze="snoozeAlert"
+      @unsnooze="unsnoozeAlert"
       @goto="gotoPrinter"
     />
 
@@ -828,9 +832,11 @@ import {
   FarmService,
   type AiDetectionPrinter,
   type AiDetectionState,
+  type AlertSnooze,
   type LiveAlertSettings,
   type LivePrinter,
   type PowerLossResumeStatus,
+  type SnoozeFor,
   type TangleResumeStatus,
 } from '@/backend/farm.service'
 import { resolveCameraStreamSrc } from '@/shared/camera-source.composable'
@@ -1577,6 +1583,38 @@ const allAlerts = computed<LiveAlert[]>(() => {
   return list
 })
 
+/** Alerts that make no sound and are not counted: acknowledged on this screen, or snoozed on all of them */
+const quiet = computed<Record<string, number>>(() => ({
+  ...acks,
+  ...Object.fromEntries(allAlerts.value.flatMap((a) => (a.snooze ? [[a.id, Date.parse(a.snooze.at)]] : [])))
+}))
+
+const snoozing = ref<string | null>(null)
+
+async function changeSnooze(id: string, change: () => Promise<{ snooze: AlertSnooze | null }>, failed: string) {
+  snoozing.value = id
+  try {
+    const { snooze } = await change()
+    // Shown at once; the next answers from the server say the same
+    farmAlerts.value = farmAlerts.value.map((a) => (a.id === id ? { ...a, snooze } : a))
+    printers.value = printers.value.map((p) =>
+      p.alerts?.some((a) => a.id === id)
+        ? { ...p, alerts: p.alerts.map((a) => (a.id === id ? { ...a, snooze } : a)) }
+        : p
+    )
+    farmAlertsAt = 0
+  } catch {
+    showActionError(failed)
+  } finally {
+    snoozing.value = null
+  }
+}
+
+const snoozeAlert = (id: string, length: SnoozeFor, reason: string) =>
+  changeSnooze(id, () => FarmService.snoozeAlert(id, length, reason), 'Could not snooze the alert. It may be over already.')
+const unsnoozeAlert = (id: string) =>
+  changeSnooze(id, () => FarmService.unsnoozeAlert(id), 'Could not end the snooze')
+
 /** When each alert started, or when this screen first saw it where the server does not say */
 const firstSeen = reactive<Record<string, number>>({})
 
@@ -1634,7 +1672,7 @@ async function setAlertSettings(change: Partial<LiveAlertSettings>) {
 /** The browser tab says how many printers need someone, for when Live is behind another tab */
 const pageTitle = document.title
 watch(
-  () => allAlerts.value.filter((a) => needsSomeoneNow(a) && !acks[a.id]).length,
+  () => allAlerts.value.filter((a) => needsSomeoneNow(a) && !quiet.value[a.id]).length,
   (n) => (document.title = `${n ? `(${n}) ` : ''}Live · ${pageTitle}`),
   { immediate: true }
 )
@@ -1661,7 +1699,7 @@ function autoResumeDelay(printerId: number) {
 
 function soundNewAlerts() {
   // Kept up to date while sound is off too, so switching it on does not replay old alerts
-  const due = watchAlerts(allAlerts.value, acks, Date.now(), autoResumeDelay)
+  const due = watchAlerts(allAlerts.value, quiet.value, Date.now(), autoResumeDelay)
   if (!soundPrefs.enabled) return
   const wanted = due.filter((a) => soundPrefs.categories[soundCategory(a)!])
   if (wanted.length) play(soundCategory(wanted[0])!, announcements(wanted))
@@ -1726,7 +1764,7 @@ const typeOptions = computed(() => [
 ])
 
 function severityRank(p: LivePrinter) {
-  const open = (alertsByPrinter.value.get(p.printerId) ?? []).filter((a) => !acks[a.id])
+  const open = (alertsByPrinter.value.get(p.printerId) ?? []).filter((a) => !quiet.value[a.id])
   const w = worstSeverity(open)
   return w === null ? 9 : SEVERITY_RANK[w]
 }

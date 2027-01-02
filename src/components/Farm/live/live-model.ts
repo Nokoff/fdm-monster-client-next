@@ -223,7 +223,7 @@ export function worstSeverity(alerts: LiveAlert[]): AlertSeverity | null {
 // Next print readiness (only what the website integration actually tells us)
 // ---------------------------------------------------------------------------------------------------------------
 
-export type Readiness = 'express' | 'late' | 'ready' | 'filament_changes' | 'colours_unknown'
+export type Readiness = 'express' | 'late' | 'ready' | 'filament_changes' | 'colours_unknown' | 'file'
 
 export interface ReadinessBadge {
   key: Readiness
@@ -250,6 +250,7 @@ export function readinessOf(s: NextPrintSuggestion, withPlan = false): Readiness
   }
   if (!s.colours && !s.neededColours) out.push({ key: 'colours_unknown', label: 'Colours unknown', tone: 'grey', icon: 'help' })
   // An unsliced file can't print yet, so it is never called ready
+  if (s.fileProblems?.length) out.push({ key: 'file', label: 'Check the file', tone: 'amber', icon: 'find_in_page' })
   if (!out.length && !s.needsSlicing && !s.missing.length) out.push({ key: 'ready', label: 'Ready to print', tone: 'green', icon: 'check_circle' })
   if (s.lateToStart) out.unshift({ key: 'late', label: 'Late to start', tone: 'red', icon: 'alarm_off' })
   if (s.express) out.unshift({ key: 'express', label: 'Express', tone: 'red', icon: 'bolt' })
@@ -445,6 +446,8 @@ export interface ReadyQueueEntry {
   goesTo: string | null
   /** Why it cannot go there yet, e.g. sliced for another printer */
   routeProblem: string | null
+  /** What does not look right about its file */
+  fileProblems: string[]
   colours: number
   /** Printed before and failed: this one is a reprint */
   reprint: boolean
@@ -506,6 +509,7 @@ export function readyQueue(orders: HeartfeltOrder[], onPrinter: Set<string>): Re
         needsSlicing: u.printFile?.kind === 'project',
         goesTo: u.route?.label ?? null,
         routeProblem: u.route?.problem ?? null,
+        fileProblems: (u.warnings ?? []).filter((w) => w.code === 'file_check').map((w) => w.message),
         colours: u.route?.colours ?? u.colourCount ?? 0,
         reprint: u.printStatus === 'failed' && !printFix,
         printFix,

@@ -151,7 +151,20 @@ export interface LiveAlert {
   url: string | null
   /** When it started; missing on the alerts the page itself adds (server unreachable, orders at risk) */
   since?: string
+  /** Put off on every screen; missing on the alerts the page itself adds, which cannot be */
+  snooze?: AlertSnooze | null
 }
+
+export interface AlertSnooze {
+  /** ISO; null = until the alert is over */
+  until: string | null
+  reason: string
+  by: string | null
+  at: string
+}
+
+/** `opening` is the start of the next working day, `cleared` until the alert is over */
+export type SnoozeFor = 'hour' | '4hours' | 'opening' | 'week' | 'cleared'
 
 export interface LiveAlertSettings {
   /** Low utilisation alert: below this percentage of enabled printers printing while work waits (0 = off) */
@@ -243,11 +256,19 @@ export interface FarmDispatchResult {
   source: 'printer-queue' | 'farm-pool'
 }
 
-/** Whole hours of the day in which someone can clear a bed and start a print */
-export interface AttendedHours {
+/** Whole hours of the day */
+export interface DayHours {
   from: number
   /** Up to 24, midnight */
   to: number
+}
+
+/** When someone can clear a bed and start a print: the usual hours, and the days that differ */
+export interface AttendedHours extends DayHours {
+  /** Weekdays (0 = Sunday) with other hours; null = nobody is there. Missing from older servers. */
+  days?: Record<string, DayHours | null>
+  /** Dates nobody is there, "2027-01-15" */
+  daysOff?: string[]
 }
 
 /** Something that keeps going wrong, as the server worked it out from the last 14 days */
@@ -474,6 +495,15 @@ export class FarmService extends BaseService {
 
   static async setLiveAlertSettings(change: Partial<LiveAlertSettings>) {
     return await this.put<{ settings: LiveAlertSettings }>('/api/v2/farm/live/alerts', change)
+  }
+
+  /** Puts an alert off on every screen */
+  static async snoozeAlert(id: string, length: SnoozeFor, reason: string) {
+    return await this.post<{ snooze: AlertSnooze }>('/api/v2/farm/live/alerts/snooze', { id, for: length, reason })
+  }
+
+  static async unsnoozeAlert(id: string) {
+    return await this.post<{ snooze: null }>('/api/v2/farm/live/alerts/unsnooze', { id })
   }
 
   /** What keeps happening, costliest first. Staff only. */

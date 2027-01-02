@@ -95,7 +95,7 @@
           >Ship by {{ shipBy.text }}</span>
         </div>
         <div
-          v-for="text in shortages"
+          v-for="text in notes"
           :key="text"
           class="lv-next-short"
         >{{ text }}</div>
@@ -190,7 +190,7 @@ const fullTitle = computed(() => {
 
 const shipBy = computed(() => shipByText(props.suggestion?.shipBy, props.now))
 
-const shortages = computed(() => shortageTexts(props.suggestion))
+const notes = computed(() => [...(props.suggestion?.fileProblems ?? []), ...shortageTexts(props.suggestion)])
 
 const night = computed(() => nightText(props.suggestion, props.now))
 

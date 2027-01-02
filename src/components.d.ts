@@ -67,6 +67,7 @@ declare module 'vue' {
     LiveResumeDelay: typeof import('./components/Farm/live/LiveResumeDelay.vue')['default']
     LiveRound: typeof import('./components/Farm/live/LiveRound.vue')['default']
     LiveSentList: typeof import('./components/Farm/live/LiveSentList.vue')['default']
+    LiveSnooze: typeof import('./components/Farm/live/LiveSnooze.vue')['default']
     LiveSoundMenu: typeof import('./components/Farm/live/LiveSoundMenu.vue')['default']
     LiveStartBy: typeof import('./components/Farm/live/LiveStartBy.vue')['default']
     LiveStatusBadge: typeof import('./components/Farm/live/LiveStatusBadge.vue')['default']

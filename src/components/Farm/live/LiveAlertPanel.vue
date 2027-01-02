@@ -39,7 +39,7 @@
         <span
           v-if="acked.length"
           class="lv-count tone-grey"
-        >{{ acked.length }} acknowledged</span>
+        >{{ quietText }}</span>
       </template>
       <v-spacer />
       <v-btn
@@ -60,7 +60,7 @@
         v-for="a in shown"
         :key="a.id"
         class="lv-alert"
-        :class="[`sev-${a.severity}`, { 'is-acked': !!acks[a.id] }]"
+        :class="[`sev-${a.severity}`, { 'is-acked': quiet(a) }]"
       >
         <v-icon
           size="18"
@@ -98,7 +98,8 @@
               v-if="firstSeen[a.id]"
               :title="a.since ? 'When it started' : 'When this screen first saw the alert'"
             > · {{ a.since ? 'since' : 'seen here since' }} {{ sinceText(firstSeen[a.id]) }}</span>
-            <span v-if="acks[a.id]"> · acknowledged {{ clockTime(acks[a.id]) }}</span>
+            <span v-if="a.snooze"> · snoozed {{ a.snooze.until ? `until ${sinceText(Date.parse(a.snooze.until))}` : 'until it clears' }}{{ a.snooze.by ? ` by ${a.snooze.by}` : '' }}: {{ a.snooze.reason }}</span>
+            <span v-else-if="acks[a.id]"> · acknowledged {{ clockTime(acks[a.id]) }}</span>
           </div>
         </div>
         <div class="lv-alert-actions">
@@ -113,14 +114,28 @@
             title="Open this unit on the website's Operations page (needs a website sign-in)"
           >Operations</v-btn>
           <v-btn
-            v-if="a.severity !== 'critical' && !acks[a.id]"
+            v-if="a.snooze && canSnooze"
+            size="small"
+            variant="text"
+            :loading="snoozing === a.id"
+            title="Show this alert again on every screen"
+            @click="emit('unsnooze', a.id)"
+          >End snooze</v-btn>
+          <LiveSnooze
+            v-else-if="a.snooze === null && canSnooze && !wall"
+            :alert="a"
+            :saving="snoozing === a.id"
+            @snooze="(length, reason) => emit('snooze', a.id, length, reason)"
+          />
+          <v-btn
+            v-if="a.severity !== 'critical' && !quiet(a)"
             size="small"
             variant="tonal"
             title="Quiet this alert on this screen. It is not resolved, and it comes back if it clears and happens again."
             @click="emit('ack', a.id)"
           >Acknowledge</v-btn>
           <v-btn
-            v-else-if="acks[a.id]"
+            v-else-if="acks[a.id] && !a.snooze"
             size="small"
             variant="text"
             @click="emit('unack', a.id)"
@@ -133,6 +148,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { SnoozeFor } from '@/backend/farm.service'
+import LiveSnooze from './LiveSnooze.vue'
 import { clockTime, eta, needsSomeoneNow, SEVERITY_RANK, type AlertSeverity, type LiveAlert, type StatusStyle } from './live-model'
 
 /** "14:05", with the weekday when it started on another day */
@@ -145,9 +162,22 @@ const props = defineProps<{
   /** Wall screen: only the alerts that need someone, nothing collapsible */
   wall?: boolean
   classic?: boolean
+  /** People who may do things on Live, not only look */
+  canSnooze?: boolean
+  /** Id of the alert being snoozed or woken */
+  snoozing?: string | null
 }>()
 
-const emit = defineEmits<{ ack: [string]; unack: [string]; goto: [number] }>()
+const emit = defineEmits<{
+  ack: [string]
+  unack: [string]
+  goto: [number]
+  snooze: [id: string, length: SnoozeFor, reason: string]
+  unsnooze: [id: string]
+}>()
+
+/** Acknowledged on this screen, or snoozed on all of them */
+const quiet = (a: LiveAlert) => !!a.snooze || !!props.acks[a.id]
 
 const SEVERITY: Record<AlertSeverity, { label: string; plural: string; icon: string; tone: StatusStyle['tone'] }> = {
   critical: { label: 'Critical', plural: 'critical', icon: 'error', tone: 'red' },
@@ -160,8 +190,13 @@ const expanded = ref(false)
 const sorted = computed(() =>
   [...props.alerts].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
 )
-const open = computed(() => sorted.value.filter((a) => !props.acks[a.id]))
-const acked = computed(() => sorted.value.filter((a) => props.acks[a.id]))
+const open = computed(() => sorted.value.filter((a) => !quiet(a)))
+const acked = computed(() => sorted.value.filter(quiet))
+const quietText = computed(() => {
+  const snoozed = acked.value.filter((a) => a.snooze).length
+  const rest = acked.value.length - snoozed
+  return [snoozed && `${snoozed} snoozed`, rest && `${rest} acknowledged`].filter(Boolean).join(', ')
+})
 
 const counts = computed(() =>
   (['critical', 'warning', 'info'] as AlertSeverity[])
@@ -180,7 +215,7 @@ const shown = computed(() => {
   if (props.wall) return open.value.filter((a) => a.severity !== 'info')
   return expanded.value ? [...open.value, ...acked.value] : collapsed.value
 })
-/** Nothing that needs someone: no warnings or critical alerts open, none acknowledged */
+/** Nothing that needs someone: no warnings or critical alerts open, none acknowledged or snoozed */
 const onlyInfo = computed(() => !acked.value.length && open.value.every((a) => a.severity === 'info'))
 const infoText = computed(() => {
   const n = open.value.length

@@ -22,6 +22,7 @@ export interface HeartfeltUnitWarning {
     | 'early_print'
     | 'old_file_version'
     | 'website_stage_mismatch'
+    | 'file_check'
   message: string
 }
 
@@ -190,6 +191,8 @@ export interface NextPrintSuggestion {
   operationsUrl: string | null
   /** The print file is an unsliced project that must be sliced before it can print */
   needsSlicing: boolean
+  /** What does not look right about its file; missing from older servers */
+  fileProblems?: string[]
   matchedColours: number
   neededColours: number
   /** How many colours the print uses (the file's, or the website's count); 0 when unknown */
